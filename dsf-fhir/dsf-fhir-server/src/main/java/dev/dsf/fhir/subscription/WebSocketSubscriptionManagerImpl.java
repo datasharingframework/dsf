@@ -73,16 +73,19 @@ public class WebSocketSubscriptionManagerImpl implements WebSocketSubscriptionMa
 
 		boolean matches(Resource resource, DaoProvider daoProvider)
 		{
+			// defensive copy to ensure we do not modify the outgoing resource
+			Resource copy = resource.copy();
+
 			try
 			{
-				matcher.resolveReferencesForMatching(resource, daoProvider);
+				matcher.resolveReferencesForMatching(copy, daoProvider);
 			}
 			catch (SQLException e)
 			{
 				throw new RuntimeException(e);
 			}
 
-			return matcher.matches(resource);
+			return matcher.matches(copy);
 		}
 	}
 
