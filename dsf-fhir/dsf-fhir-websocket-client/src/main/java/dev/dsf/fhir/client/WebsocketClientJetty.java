@@ -800,7 +800,7 @@ public final class WebsocketClientJetty implements WebsocketClient
 
 				socketClose = future.handle((_, e) ->
 				{
-					if (e != null)
+					if (e != null && !(e instanceof ClosedChannelException))
 					{
 						oldConnection.session.close();
 						logger.debug("Websocket close failed", e);
@@ -818,17 +818,18 @@ public final class WebsocketClientJetty implements WebsocketClient
 		socketClose.whenComplete((_, _) ->
 		{
 			callbackExecutor.shutdown();
+
+			try
+			{
+				client.stop();
+			}
+			catch (Exception e)
+			{
+				logger.debug("Error while stopping websocket client: {} - {}", e.getClass().getName(), e.getMessage());
+			}
+
 			result.complete(null);
 		});
-
-		try
-		{
-			client.stop();
-		}
-		catch (Exception e)
-		{
-			logger.debug("Error while stopping websocket client: {} - {}", e.getClass().getName(), e.getMessage());
-		}
 
 		return result;
 	}
