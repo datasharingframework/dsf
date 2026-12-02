@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -50,8 +51,8 @@ import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.util.resource.PathResourceFactory;
 import org.eclipse.jetty.util.resource.Resource;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
+import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.eclipse.jetty.util.thread.ScheduledExecutorScheduler;
-import org.eclipse.jetty.util.thread.VirtualThreadPool;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -265,12 +266,17 @@ public final class JettyServer
 			List<Class<? extends ServletContainerInitializer>> servletContainerInitializers,
 			Map<String, String> initParameters, BiConsumer<WebAppContext, Supplier<Integer>> securityHandlerConfigurer)
 	{
-		VirtualThreadPool virtualThreadPool = new VirtualThreadPool(200);
-		virtualThreadPool.setName("jetty-virtual-");
+		// VirtualThreadPool not working on windows with JDK 25, see
+		// https://github.com/jetty/jetty.project/issues/15460
+		// https://bugs.openjdk.org/browse/JDK-8389671
+
+		QueuedThreadPool threadPool = new QueuedThreadPool();
+		threadPool.setName("jetty-server");
+		threadPool.setVirtualThreadsExecutor(Executors.newVirtualThreadPerTaskExecutor());
 
 		ScheduledExecutorScheduler scheduler = new ScheduledExecutorScheduler("jetty-scheduler", false);
 
-		server = new Server(virtualThreadPool, scheduler, null);
+		server = new Server(threadPool, scheduler, null);
 		apiConnector = apiConnectorProvider.apply(server);
 		server.addConnector(apiConnector);
 		statusConnector = statusConnectorProvider.apply(server);
