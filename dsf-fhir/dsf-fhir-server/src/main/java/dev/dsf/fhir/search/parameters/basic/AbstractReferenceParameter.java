@@ -19,11 +19,16 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
+import org.hl7.fhir.instance.model.api.IIdType;
 import org.hl7.fhir.r4.model.Binary;
 import org.hl7.fhir.r4.model.DomainResource;
+import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.Resource;
 
+import dev.dsf.fhir.dao.ResourceDao;
+import dev.dsf.fhir.dao.exception.ResourceDeletedException;
 import dev.dsf.fhir.dao.provider.DaoProvider;
 import dev.dsf.fhir.search.IncludeParts;
 import dev.dsf.fhir.search.SearchQueryIncludeParameter;
@@ -249,6 +254,27 @@ public abstract class AbstractReferenceParameter<R extends DomainResource> exten
 	}
 
 	protected abstract void doResolveReferencesForMatching(R resource, DaoProvider daoProvider) throws SQLException;
+
+	protected void doResolveReferencesForMatching(ResourceDao<?> dao, Reference reference, IIdType idType)
+			throws SQLException
+	{
+		// shortcut in case we run the matcher in an OR-query multiple times
+		if (reference.getResource() != null)
+			return;
+
+		try
+		{
+			if (idType.hasVersionIdPart())
+				dao.readVersion(UUID.fromString(idType.getIdPart()), idType.getVersionIdPartAsLong())
+						.ifPresent(reference::setResource);
+			else
+				dao.read(UUID.fromString(idType.getIdPart())).ifPresent(reference::setResource);
+		}
+		catch (ResourceDeletedException e)
+		{
+			// ignore while matching, will result in a non match if this would have been the matching resource
+		}
+	}
 
 	@Override
 	public SearchQueryIncludeParameterConfiguration configureInclude(List<? super SearchQueryParameterError> errors,
