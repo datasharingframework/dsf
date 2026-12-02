@@ -19,14 +19,16 @@ import java.net.SocketException;
 import java.net.UnknownHostException;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.WebSocketHandshakeException;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import org.eclipse.jetty.websocket.core.exception.UpgradeException;
@@ -35,6 +37,7 @@ import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.Subscription;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -49,32 +52,34 @@ import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response.Status;
 
-public class FhirSubscriptionConnectorImpl<R extends Resource> implements Endpoint, FhirSubscriptionConnector
+public class FhirSubscriptionConnectorImpl<R extends Resource>
+		implements Endpoint, FhirSubscriptionConnector, DisposableBean
 {
 	private static final Logger logger = LoggerFactory.getLogger(FhirSubscriptionConnectorImpl.class);
 
 	private final FhirContext fhirContext;
 	private final Class<R> resourceType;
 	private final String resourceTypeName;
-	private final Executor executor;
 	private final SubscriptionHandlerFactory<R> subscriptionHandlerFactory;
 	private final Map<String, List<String>> subscriptionSearchParameter;
 	private final WebsocketClient websocketClient;
 	private final WebserviceClient webserviceClient;
+	private final ExecutorService executor;
 
 	private volatile Consumer<String> handler;
 
-	public FhirSubscriptionConnectorImpl(FhirContext fhirContext, Class<R> resourceType, Executor executor,
-			ClientProvider clientProvider, SubscriptionHandlerFactory<R> subscriptionHandlerFactory,
-			String subscriptionSearchParameter)
+	public FhirSubscriptionConnectorImpl(FhirContext fhirContext, Class<R> resourceType, ClientProvider clientProvider,
+			SubscriptionHandlerFactory<R> subscriptionHandlerFactory, String subscriptionSearchParameter)
 	{
 		this.fhirContext = Objects.requireNonNull(fhirContext, "fhirContext");
 		this.resourceType = Objects.requireNonNull(resourceType, "resourceType");
 		this.resourceTypeName = resourceType.getAnnotation(ResourceDef.class).name();
-		this.executor = Objects.requireNonNull(executor, "executor");
 		this.subscriptionHandlerFactory = Objects.requireNonNull(subscriptionHandlerFactory,
 				"subscriptionHandlerFactory");
 		this.subscriptionSearchParameter = parseSubscriptionSearchParameter(subscriptionSearchParameter);
+
+		executor = Executors.newSingleThreadExecutor(
+				Thread.ofPlatform().name("resource-executor-" + resourceTypeName + "-", 0).factory());
 
 		websocketClient = clientProvider.createWebsocketClient(this, toKebabCase(resourceTypeName));
 		webserviceClient = clientProvider.getWebserviceClient();
@@ -154,7 +159,12 @@ public class FhirSubscriptionConnectorImpl<R extends Resource> implements Endpoi
 			logger.debug("Reading existing {} resources", resourceTypeName);
 			existingResourceLoader.readExistingResources();
 		}
-		catch (Exception e)
+		catch (ReconnectException e)
+		{
+			Throwable cause = e.getCause();
+			throw cause instanceof RuntimeException r ? r : new RuntimeException(cause);
+		}
+		catch (RuntimeException e)
 		{
 			logger.debug("Unable to read existing {} resources: {} - {}", resourceTypeName, e.getClass().getName(),
 					e.getMessage());
@@ -198,19 +208,29 @@ public class FhirSubscriptionConnectorImpl<R extends Resource> implements Endpoi
 	}
 
 	@Override
-	public CompletableFuture<Void> onMessage(Subscription subscription, String message)
+	public void onMessage(Subscription subscription, String message, Runnable performReconnect)
 	{
 		Objects.requireNonNull(subscription, "subscription");
 		Objects.requireNonNull(message, "message");
+		Objects.requireNonNull(performReconnect, "performReconnect");
 
 		if (handler == null)
-			throw new IllegalStateException("No handler set");
+			new IllegalStateException("No handler set");
 
-		return CompletableFuture.supplyAsync(() ->
+		executor.execute(() ->
 		{
-			handler.accept(message);
-			return null;
-		}, executor);
+			try
+			{
+				if (handler != null)
+					handler.accept(message);
+				else
+					logger.info("Handling of queued {} message aborted", resourceTypeName);
+			}
+			catch (ReconnectException e)
+			{
+				performReconnect.run();
+			}
+		});
 	}
 
 	private IParser createParser(EventType eventType)
@@ -249,8 +269,12 @@ public class FhirSubscriptionConnectorImpl<R extends Resource> implements Endpoi
 	{
 		Throwable u = unwrapException(e);
 
+		if (u instanceof ReconnectException)
+			return true;
 		if (u instanceof WebApplicationException w
-				&& Status.Family.SERVER_ERROR.equals(w.getResponse().getStatusInfo().getFamily()))
+				&& Status.Family.SERVER_ERROR.equals(w.getResponse().getStatusInfo().getFamily())
+				&& !EnumSet.of(Status.NOT_IMPLEMENTED, Status.HTTP_VERSION_NOT_SUPPORTED)
+						.contains(w.getResponse().getStatusInfo()))
 			return true;
 		if (u instanceof HttpConnectTimeoutException)
 			return true;
@@ -258,7 +282,7 @@ public class FhirSubscriptionConnectorImpl<R extends Resource> implements Endpoi
 			return true;
 		if (u instanceof WebSocketHandshakeException)
 			return true;
-		// TODO outside a docker environment this usually is not a transient error, remove ?
+		// TODO outside a docker environment this usually is not a transient error, remove?
 		if (u instanceof UnknownHostException)
 			return true;
 
@@ -272,5 +296,25 @@ public class FhirSubscriptionConnectorImpl<R extends Resource> implements Endpoi
 			e = e.getCause();
 
 		return e;
+	}
+
+	@Override
+	public void destroy() throws Exception
+	{
+		executor.shutdown();
+		try
+		{
+			if (!executor.awaitTermination(60, TimeUnit.SECONDS))
+			{
+				executor.shutdownNow();
+				if (!executor.awaitTermination(60, TimeUnit.SECONDS))
+					logger.warn("Executor did not terminate");
+			}
+		}
+		catch (InterruptedException ie)
+		{
+			executor.shutdownNow();
+			Thread.currentThread().interrupt();
+		}
 	}
 }

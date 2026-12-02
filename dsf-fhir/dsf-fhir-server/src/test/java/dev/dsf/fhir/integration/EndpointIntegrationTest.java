@@ -18,12 +18,16 @@ package dev.dsf.fhir.integration;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.BlockingDeque;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.TimeUnit;
 
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Bundle.BundleEntryComponent;
@@ -36,12 +40,16 @@ import org.hl7.fhir.r4.model.IdType;
 import org.hl7.fhir.r4.model.OperationOutcome;
 import org.hl7.fhir.r4.model.Organization;
 import org.hl7.fhir.r4.model.StringType;
+import org.hl7.fhir.r4.model.Subscription;
+import org.hl7.fhir.r4.model.Subscription.SubscriptionChannelType;
+import org.hl7.fhir.r4.model.Subscription.SubscriptionStatus;
 import org.junit.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import ca.uhn.fhir.context.FhirContext;
 import dev.dsf.fhir.authentication.OrganizationProvider;
+import dev.dsf.fhir.client.WebsocketClient;
 import dev.dsf.fhir.dao.EndpointDao;
 import dev.dsf.fhir.dao.OrganizationDao;
 import dev.dsf.fhir.search.PageAndCount;
@@ -52,7 +60,11 @@ public class EndpointIntegrationTest extends AbstractIntegrationTest
 {
 	private static final Logger logger = LoggerFactory.getLogger(EndpointIntegrationTest.class);
 
-	private Endpoint createEndpoint()
+	private static final record EndpointAndOrganization(Endpoint endpoint, Organization organization)
+	{
+	}
+
+	private EndpointAndOrganization createEndpoint()
 	{
 		OrganizationProvider organizationProvider = getSpringWebApplicationContext()
 				.getBean(OrganizationProvider.class);
@@ -72,7 +84,8 @@ public class EndpointIntegrationTest extends AbstractIntegrationTest
 		endpoint.setAddress("https://foo-bar-baz.test.bla-bla.de/fhir");
 		endpoint.getManagingOrganization()
 				.setReferenceElement(localOrganization.getIdElement().toUnqualifiedVersionless());
-		return endpoint;
+
+		return new EndpointAndOrganization(endpoint, localOrganization);
 	}
 
 	@Test
@@ -202,7 +215,7 @@ public class EndpointIntegrationTest extends AbstractIntegrationTest
 	@Test
 	public void testCreateValidByLocalUser() throws Exception
 	{
-		Endpoint endpoint = createEndpoint();
+		Endpoint endpoint = createEndpoint().endpoint();
 		getReadAccessHelper().addLocal(endpoint);
 
 		Endpoint created = getWebserviceClient().create(endpoint);
@@ -216,7 +229,7 @@ public class EndpointIntegrationTest extends AbstractIntegrationTest
 	{
 		FhirContext context = FhirContext.forR4();
 
-		Endpoint endpoint = createEndpoint();
+		Endpoint endpoint = createEndpoint().endpoint();
 		getReadAccessHelper().addAll(endpoint);
 		endpoint.getManagingOrganization().setType("Organization").getIdentifier()
 				.setSystem("http://dsf.dev/sid/organization-identifier").setValue("Test_Organization");
@@ -279,7 +292,7 @@ public class EndpointIntegrationTest extends AbstractIntegrationTest
 		organization.addEndpoint().setReference(endTempId);
 		organization.setActive(true);
 
-		Endpoint endpoint = createEndpoint();
+		Endpoint endpoint = createEndpoint().endpoint();
 		getReadAccessHelper().addAll(endpoint);
 		endpoint.getMeta().addProfile("http://dsf.dev/fhir/StructureDefinition/endpoint");
 		endpoint.getManagingOrganization().setReference(orgTempId);
@@ -313,7 +326,7 @@ public class EndpointIntegrationTest extends AbstractIntegrationTest
 	@Test
 	public void testCreateWithRelativeLiteralReferenceNotExisting() throws Exception
 	{
-		Endpoint endpoint = createEndpoint();
+		Endpoint endpoint = createEndpoint().endpoint();
 		getReadAccessHelper().addLocal(endpoint);
 		endpoint.getManagingOrganization().setReference("Organization/" + UUID.randomUUID());
 
@@ -323,7 +336,7 @@ public class EndpointIntegrationTest extends AbstractIntegrationTest
 	@Test
 	public void testCreateViaBundleWithRelativeLiteralReferenceNotExisting() throws Exception
 	{
-		Endpoint endpoint = createEndpoint();
+		Endpoint endpoint = createEndpoint().endpoint();
 		getReadAccessHelper().addLocal(endpoint);
 		endpoint.getManagingOrganization().setReference("Organization/" + UUID.randomUUID());
 
@@ -353,7 +366,7 @@ public class EndpointIntegrationTest extends AbstractIntegrationTest
 
 		IdType organizationId = organizationResult.getPartialResult().get(0).getIdElement().toVersionless();
 
-		Endpoint endpoint = createEndpoint();
+		Endpoint endpoint = createEndpoint().endpoint();
 		getReadAccessHelper().addLocal(endpoint);
 		endpoint.getManagingOrganization().setReference(organizationId.getValue());
 
@@ -381,7 +394,7 @@ public class EndpointIntegrationTest extends AbstractIntegrationTest
 
 		IdType organizationId = organizationResult.getPartialResult().get(0).getIdElement().toVersionless();
 
-		Endpoint endpoint = createEndpoint();
+		Endpoint endpoint = createEndpoint().endpoint();
 		getReadAccessHelper().addLocal(endpoint);
 		endpoint.getManagingOrganization().setReference(organizationId.getValue());
 
@@ -397,5 +410,49 @@ public class EndpointIntegrationTest extends AbstractIntegrationTest
 				.setUrl("Endpoint/" + createdEndpoint.getIdElement().getIdPart());
 
 		expectForbidden(() -> getWebserviceClient().postBundle(bundle));
+	}
+
+	@Test
+	public void websocketResourceMayNotIncludeResolvedOrganizationReference() throws Exception
+	{
+		EndpointAndOrganization eAndO = createEndpoint();
+		Endpoint endpoint = eAndO.endpoint();
+		readAccessHelper.addLocal(endpoint);
+
+		Organization organization = eAndO.organization();
+		assertEquals("http://dsf.dev/sid/organization-identifier", organization.getIdentifierFirstRep().getSystem());
+
+		Subscription s = new Subscription();
+		s.setStatus(SubscriptionStatus.ACTIVE);
+		s.getChannel().setType(SubscriptionChannelType.WEBSOCKET).setPayload("application/fhir+json");
+		s.setCriteria(
+				"Endpoint?organization:identifier=" + organization.getIdentifierFirstRep().getValue() + ",Foo,Bar");
+		s.setReason("Integration-Test");
+		readAccessHelper.addLocal(s);
+
+		Subscription createdSubscription = getWebserviceClient().create(s);
+		assertNotNull(createdSubscription);
+
+		BlockingDeque<Endpoint> events = new LinkedBlockingDeque<>();
+		WebsocketClient webClient = createWebsocketClient(createdSubscription, Endpoint.class, events::add);
+		try
+		{
+			webClient.connect().join();
+
+			Endpoint createdEndpoint = getWebserviceClient().create(endpoint);
+			assertNotNull(createdEndpoint);
+			assertNotNull(createdEndpoint.getManagingOrganization());
+			assertNull(createdEndpoint.getManagingOrganization().getResource());
+
+			Endpoint endpointEvent = events.poll(5, TimeUnit.SECONDS);
+			assertNotNull(endpointEvent);
+			assertNotNull(endpointEvent.getManagingOrganization());
+			assertNull(endpointEvent.getManagingOrganization().getResource());
+		}
+		finally
+		{
+			if (webClient != null)
+				webClient.closeAsync().join();
+		}
 	}
 }

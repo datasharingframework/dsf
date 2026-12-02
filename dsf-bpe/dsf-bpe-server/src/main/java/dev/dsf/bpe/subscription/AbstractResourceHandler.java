@@ -15,6 +15,10 @@
  */
 package dev.dsf.bpe.subscription;
 
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -26,6 +30,9 @@ import ca.uhn.fhir.parser.IParser;
 import dev.dsf.bpe.api.plugin.ProcessIdAndVersion;
 import dev.dsf.bpe.api.plugin.ProcessPlugin;
 import dev.dsf.bpe.plugin.ProcessPluginManager;
+import jakarta.ws.rs.ProcessingException;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response.Status;
 
 public abstract class AbstractResourceHandler
 {
@@ -61,5 +68,39 @@ public abstract class AbstractResourceHandler
 	protected final Optional<ProcessPlugin> getProcessPlugin(ProcessDefinition processDefinition)
 	{
 		return processPluginManager.getProcessPlugin(ProcessIdAndVersion.fromDefinition(processDefinition));
+	}
+
+	protected final boolean isTransient(Exception e)
+	{
+		if (e instanceof WebApplicationException w)
+			return isTransientStatusCode(w);
+		else if (e instanceof ProcessingException)
+		{
+			Throwable cause = e;
+			if (isTransientCause(cause))
+				return true;
+
+			while (cause.getCause() != null)
+			{
+				cause = cause.getCause();
+				if (isTransientCause(cause))
+					return true;
+			}
+		}
+
+		return false;
+	}
+
+	private boolean isTransientStatusCode(WebApplicationException e)
+	{
+		return Status.Family.SERVER_ERROR.equals(e.getResponse().getStatusInfo().getFamily())
+				&& !EnumSet.of(Status.NOT_IMPLEMENTED, Status.HTTP_VERSION_NOT_SUPPORTED)
+						.contains(e.getResponse().getStatusInfo());
+	}
+
+	private boolean isTransientCause(Throwable cause)
+	{
+		return cause instanceof SocketTimeoutException || cause instanceof UnknownHostException
+				|| cause instanceof SocketException;
 	}
 }

@@ -32,7 +32,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -230,13 +229,11 @@ public abstract class AbstractIntegrationTest extends AbstractDbTest
 			}
 
 			@Override
-			public CompletableFuture<Void> onMessage(Subscription subscription, String message)
+			public void onMessage(Subscription subscription, String message, Runnable performReconnect)
 			{
 				Task resource = fhirContext.newJsonParser().parseResource(Task.class, message);
 				if (onResource != null)
 					onResource.accept(resource);
-
-				return CompletableFuture.completedFuture(null);
 			}
 		};
 

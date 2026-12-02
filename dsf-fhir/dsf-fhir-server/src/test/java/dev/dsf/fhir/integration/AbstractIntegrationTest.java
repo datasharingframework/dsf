@@ -20,6 +20,7 @@ import static org.junit.Assert.fail;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,9 +30,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import javax.net.ssl.SSLContext;
 import javax.sql.DataSource;
 
 import org.apache.commons.dbcp2.BasicDataSource;
@@ -41,8 +44,11 @@ import org.eclipse.jetty.ee11.websocket.jakarta.server.config.JakartaWebSocketSe
 import org.eclipse.jetty.security.SecurityHandler;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
+import org.glassfish.jersey.SslConfigurator;
 import org.glassfish.jersey.servlet.init.JerseyServletContainerInitializer;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.Resource;
+import org.hl7.fhir.r4.model.Subscription;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
@@ -69,8 +75,12 @@ import dev.dsf.fhir.authorization.process.ProcessAuthorizationHelper;
 import dev.dsf.fhir.authorization.process.ProcessAuthorizationHelperImpl;
 import dev.dsf.fhir.authorization.read.ReadAccessHelper;
 import dev.dsf.fhir.authorization.read.ReadAccessHelperImpl;
+import dev.dsf.fhir.client.Endpoint;
 import dev.dsf.fhir.client.FhirWebserviceClient;
 import dev.dsf.fhir.client.FhirWebserviceClientJersey;
+import dev.dsf.fhir.client.WebsocketClient;
+import dev.dsf.fhir.client.WebsocketClientJetty;
+import dev.dsf.fhir.client.WebsocketClientJetty.TimeConfig;
 import dev.dsf.fhir.dao.AbstractDbTest;
 import dev.dsf.fhir.service.ReferenceCleaner;
 import dev.dsf.fhir.service.ReferenceCleanerImpl;
@@ -169,6 +179,36 @@ public abstract class AbstractIntegrationTest extends AbstractDbTest
 		return new FhirWebserviceClientJersey("https://localhost:" + apiPort + CONTEXT_PATH, trustStore, keyStore,
 				keyStorePassword, null, null, null, null, Duration.ZERO, Duration.ZERO, false,
 				"DSF Integration Test Client", fhirContext, referenceCleaner);
+	}
+
+	protected static <R extends Resource> WebsocketClient createWebsocketClient(Subscription subscription,
+			Class<R> resourceType, Consumer<R> onResource)
+	{
+		Endpoint endpoint = new Endpoint()
+		{
+			@Override
+			public Subscription getSubscription()
+			{
+				return subscription;
+			}
+
+			@Override
+			public void onMessage(Subscription subscription, String message, Runnable performReconnect)
+			{
+				R resource = fhirContext.newJsonParser().parseResource(resourceType, message);
+				if (onResource != null)
+					onResource.accept(resource);
+			}
+		};
+
+		SSLContext sslContext = SslConfigurator.newInstance()
+				.trustStore(certificates.getClientCertificate().trustStore())
+				.keyStore(certificates.getClientCertificate().keyStore())
+				.keyStorePassword(certificates.getClientCertificate().keyStorePassword()).createSSLContext();
+
+		return new WebsocketClientJetty(URI.create("wss://localhost:" + fhirServer.getApiPort() + CONTEXT_PATH + "/ws"),
+				endpoint, "integration-test", "integration-test-" + resourceType.getSimpleName().toLowerCase(),
+				TimeConfig.DEFAULT, sslContext, null);
 	}
 
 	private static JettyServer startFhirServer(ServerSocketChannel statusConnectorChannel,

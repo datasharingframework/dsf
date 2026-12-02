@@ -53,6 +53,7 @@ import dev.dsf.bpe.api.Constants;
 import dev.dsf.bpe.api.plugin.ProcessPlugin;
 import dev.dsf.bpe.client.dsf.WebserviceClient;
 import dev.dsf.bpe.plugin.ProcessPluginManager;
+import jakarta.ws.rs.WebApplicationException;
 
 public class TaskHandler extends AbstractResourceHandler implements ResourceHandler<Task>
 {
@@ -179,20 +180,36 @@ public class TaskHandler extends AbstractResourceHandler implements ResourceHand
 			String messageName = getFirstBpmnMessageInputParameter(task, Constants.BPMN_MESSAGE_MESSAGE_NAME);
 			String correlationKey = getFirstBpmnMessageInputParameter(task, Constants.BPMN_MESSAGE_CORRELATION_KEY);
 
-			task.setStatus(Task.TaskStatus.INPROGRESS);
-
 			try
 			{
+				task.setStatus(Task.TaskStatus.INPROGRESS);
 				task = webserviceClient.update(task);
 			}
 			catch (Exception e)
 			{
-				logger.debug("Unable to update Task with id {} (status in-progress)", task.getIdElement().getIdPart(),
-						e);
-				logger.warn("Unable to update Task with id {} (status in-progress): {} - {}",
-						task.getIdElement().getIdPart(), e.getClass().getName(), e.getMessage());
+				logger.debug("Unable to update Task with id {} to Task.status in-progress",
+						task.getIdElement().getIdPart(), e);
 
-				updateTaskFailed(task, "Unable to update Task to status 'in-progress'");
+				if (e instanceof WebApplicationException w)
+				{
+					logger.warn("Unable to update Task with id {} to Task.status in-progress, response status {} {}",
+							task.getIdElement().getIdPart(), w.getResponse().getStatusInfo().getStatusCode(),
+							w.getResponse().getStatusInfo().getReasonPhrase());
+				}
+				else
+				{
+					logger.warn("Unable to update Task with id {} to Task.status in-progress: {} - {}",
+							task.getIdElement().getIdPart(), e.getClass().getName(), e.getMessage());
+				}
+
+				// Task handling has not started, we can throw to trigger a websocket reconnect
+				if (isTransient(e))
+					throw new ReconnectException(e);
+				else
+				{
+					updateTaskFailed(task, e);
+					return;
+				}
 			}
 
 			PrimitiveValue<?> fhirTaskVariable = processPlugin.get()
@@ -201,6 +218,10 @@ public class TaskHandler extends AbstractResourceHandler implements ResourceHand
 
 			onMessage(businessKey, correlationKey, processDomain, processDefinitionKey, processVersion, messageName,
 					processDefinition.getId(), variables);
+		}
+		catch (ReconnectException e)
+		{
+			throw e;
 		}
 		catch (MismatchingMessageCorrelationException e)
 		{
@@ -247,9 +268,19 @@ public class TaskHandler extends AbstractResourceHandler implements ResourceHand
 		}
 		catch (Exception e)
 		{
-			logger.debug("Unable to update Task with id {} (status failed)", task.getIdElement().getIdPart(), e);
-			logger.error("Unable to update Task with id {} (status failed): {} - {}", task.getIdElement().getIdPart(),
-					e.getClass().getName(), e.getMessage());
+			logger.debug("Unable to update Task with id {} to Task.status failed", task.getIdElement().getIdPart(), e);
+
+			if (e instanceof WebApplicationException w)
+			{
+				logger.warn("Unable to update Task with id {} to Task.status failed, response status {} {}",
+						task.getIdElement().getIdPart(), w.getResponse().getStatusInfo().getStatusCode(),
+						w.getResponse().getStatusInfo().getReasonPhrase());
+			}
+			else
+			{
+				logger.error("Unable to update Task with id {} to Task.status failed: {} - {}",
+						task.getIdElement().getIdPart(), e.getClass().getName(), e.getMessage());
+			}
 		}
 	}
 

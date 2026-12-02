@@ -36,6 +36,7 @@ import dev.dsf.bpe.api.Constants;
 import dev.dsf.bpe.api.plugin.ProcessPlugin;
 import dev.dsf.bpe.client.dsf.WebserviceClient;
 import dev.dsf.bpe.plugin.ProcessPluginManager;
+import jakarta.ws.rs.WebApplicationException;
 
 public class QuestionnaireResponseHandler extends AbstractResourceHandler
 		implements ResourceHandler<QuestionnaireResponse>
@@ -110,10 +111,31 @@ public class QuestionnaireResponseHandler extends AbstractResourceHandler
 				}
 				catch (Exception e)
 				{
-					logger.debug("Unable to update QuestionnaireResponse (status amended) with id {}",
+					logger.debug(
+							"Unable to update QuestionnaireResponse with id {} to QuestionnaireResponse.status amended",
 							questionnaireResponse.getId(), e);
-					logger.warn("Unable to update QuestionnaireResponse (status amended) with id {}: {} - {}",
-							questionnaireResponse.getId(), e.getClass().getName(), e.getMessage());
+
+					if (e instanceof WebApplicationException w)
+					{
+						logger.warn(
+								"Unable to update QuestionnaireResponse with id {} to QuestionnaireResponse.status amended, response status {} {}",
+								questionnaireResponse.getIdElement().getIdPart(),
+								w.getResponse().getStatusInfo().getStatusCode(),
+								w.getResponse().getStatusInfo().getReasonPhrase());
+					}
+					else
+					{
+						logger.warn(
+								"Unable to update QuestionnaireResponse with id {} to QuestionnaireResponse.status amended: {} - {}",
+								questionnaireResponse.getIdElement().getIdPart(), e.getClass().getName(),
+								e.getMessage());
+					}
+
+					// QuestionnaireResponse handling has not started, we can throw to trigger a websocket reconnect
+					if (isTransient(e))
+						throw new ReconnectException(e);
+
+					// else do nothing
 				}
 
 				logger.info(
@@ -128,6 +150,10 @@ public class QuestionnaireResponseHandler extends AbstractResourceHandler
 						questionnaireResponseId, questionnaire, Constants.ITEM_LINK_ID_USER_TASK_ID, businessKey,
 						user + "|" + userType);
 			});
+		}
+		catch (ReconnectException e)
+		{
+			throw e;
 		}
 		catch (Exception e)
 		{

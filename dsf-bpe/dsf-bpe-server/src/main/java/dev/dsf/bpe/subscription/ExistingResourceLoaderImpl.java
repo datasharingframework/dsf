@@ -79,12 +79,13 @@ public class ExistingResourceLoaderImpl<R extends Resource> implements ExistingR
 		Map<String, List<String>> queryParams = new HashMap<>(searchCriteriaQueryParameters);
 		Optional<LocalDateTime> readLastEventTime = readLastEventTime();
 
+		// ge: to capture resources with the same millisecond _lastUpdated value across pages
 		readLastEventTime.ifPresent(lastEventTime -> queryParams.put(PARAM_LAST_UPDATED,
-				List.of("gt" + lastEventTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))));
+				List.of("ge" + lastEventTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))));
 
 		queryParams.put(PARAM_COUNT, List.of(String.valueOf(RESULT_PAGE_COUNT)));
 		queryParams.put(PARAM_PAGE, List.of("1"));
-		queryParams.put(PARAM_SORT, List.of(PARAM_LAST_UPDATED));
+		queryParams.put(PARAM_SORT, List.of(PARAM_LAST_UPDATED + ",_id"));
 
 		UriBuilder builder = UriBuilder.fromPath(resourceName);
 		queryParams.forEach((k, v) -> builder.replaceQueryParam(k, v.toArray()));

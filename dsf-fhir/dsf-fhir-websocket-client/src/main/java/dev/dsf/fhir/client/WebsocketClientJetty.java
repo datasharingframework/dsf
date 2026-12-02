@@ -59,6 +59,8 @@ import org.hl7.fhir.r4.model.Subscription;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import jakarta.ws.rs.WebApplicationException;
+
 public final class WebsocketClientJetty implements WebsocketClient
 {
 	private static final Logger logger = LoggerFactory.getLogger(WebsocketClientJetty.class);
@@ -467,11 +469,20 @@ public final class WebsocketClientJetty implements WebsocketClient
 		{
 			if (!endpoint.isRetryableException(e))
 			{
-				logger.warn("Aborting Websocket reconnect attempts: {} - {}", e.getClass().getName(), e.getMessage());
+				logger.warn("Aborting Websocket reconnect attempts, application restart required: {} - {}",
+						e.getClass().getName(), e.getMessage());
 				return;
 			}
 
-			logger.warn("Websocket connection attempt failed: {} - {}", e.getClass().getName(), e.getMessage());
+			if (e instanceof WebApplicationException w)
+			{
+				logger.warn("Websocket connection attempt failed with status {} {}",
+						w.getResponse().getStatusInfo().getStatusCode(),
+						w.getResponse().getStatusInfo().getReasonPhrase());
+			}
+			else
+				logger.warn("Websocket connection attempt failed: {} - {}", e.getClass().getName(), e.getMessage());
+
 			scheduleReconnect();
 		}
 	}
@@ -938,18 +949,11 @@ public final class WebsocketClientJetty implements WebsocketClient
 			}
 
 			logger.debug("Received message: {}", completeMessage);
-			endpoint.onMessage(subscription, completeMessage).thenRun(() ->
-			{
-				if (isCurrentConnection(current))
-					current.session.demand();
-			}).whenComplete((_, e) ->
-			{
-				if (e != null)
-				{
-					logger.warn("Endpoint message callback failed: {} - {}", e.getClass().getName(), e.getMessage());
-					disconnect(current, "Message callback failed");
-				}
-			});
+
+			endpoint.onMessage(subscription, completeMessage, () -> disconnect(current, "Message callback failed"));
+
+			if (isCurrentConnection(current))
+				current.session.demand();
 		}
 
 		@Override

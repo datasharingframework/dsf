@@ -15,20 +15,11 @@
  */
 package dev.dsf.bpe.spring.config;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
 import org.hl7.fhir.r4.model.Task;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Scope;
 
 import dev.dsf.bpe.health.WebsocketHealthCheck;
 import dev.dsf.bpe.subscription.FhirSubscriptionConnector;
@@ -44,8 +35,6 @@ import dev.dsf.common.status.health.HealthCheck;
 @Configuration
 public class WebsocketConfig
 {
-	private static final Logger logger = LoggerFactory.getLogger(WebsocketConfig.class);
-
 	@Autowired
 	private PropertiesConfig propertiesConfig;
 
@@ -66,21 +55,6 @@ public class WebsocketConfig
 
 
 	@Bean
-	@Scope(value = ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-	public ExecutorService resourceExecutor(String resource)
-	{
-		int corePoolSize = propertiesConfig.getProcessStartOrContinueThreads();
-
-		ThreadPoolExecutor executor = new ThreadPoolExecutor(corePoolSize, corePoolSize, 30, TimeUnit.MINUTES,
-				new LinkedBlockingQueue<>(),
-				Thread.ofPlatform().name("resource-executor-" + resource + "-", 0).factory(),
-				(_, _) -> logger.error("Unable to handle {} - execution rejected", resource));
-		executor.allowCoreThreadTimeOut(true);
-
-		return executor;
-	}
-
-	@Bean
 	public ResourceHandler<Task> taskHandler()
 	{
 		return new TaskHandler(operatonConfig.processEngine().getRepositoryService(),
@@ -98,7 +72,7 @@ public class WebsocketConfig
 	@Bean
 	public FhirSubscriptionConnector taskFhirConnector()
 	{
-		return new FhirSubscriptionConnectorImpl<>(fhirConfig.fhirContext(), Task.class, resourceExecutor("task"),
+		return new FhirSubscriptionConnectorImpl<>(fhirConfig.fhirContext(), Task.class,
 				dsfClientConfig.clientProvider(), taskSubscriptionHandlerFactory(),
 				propertiesConfig.getTaskSubscriptionSearchParameter());
 	}
@@ -129,8 +103,7 @@ public class WebsocketConfig
 	public FhirSubscriptionConnector questionnaireResponseFhirConnector()
 	{
 		return new FhirSubscriptionConnectorImpl<>(fhirConfig.fhirContext(), QuestionnaireResponse.class,
-				resourceExecutor("questionnaire-response"), dsfClientConfig.clientProvider(),
-				questionnaireResponseSubscriptionHandlerFactory(),
+				dsfClientConfig.clientProvider(), questionnaireResponseSubscriptionHandlerFactory(),
 				propertiesConfig.getQuestionnaireResponseSubscriptionSearchParameter());
 	}
 

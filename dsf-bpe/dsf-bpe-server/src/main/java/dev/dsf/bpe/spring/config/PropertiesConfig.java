@@ -270,10 +270,6 @@ public class PropertiesConfig extends AbstractCertificateAndProxyConfig implemen
 	@Value("#{'${dev.dsf.bpe.process.retired:}'.trim().split('[,\\s]+')}")
 	private List<String> processRetired;
 
-	@Documentation(description = "Number of parallel Task / QuestionnaireResponse threads to start new or continue existing processes, a value `<= 0` means number of cpu cores")
-	@Value("${dev.dsf.bpe.process.threads:-1}")
-	private int processStartOrContinueThreads;
-
 	@Documentation(description = "Process engine job executor core pool size")
 	@Value("${dev.dsf.bpe.process.engine.corePoolSize:4}")
 	private int processEngineJobExecutorCorePoolSize;
@@ -503,10 +499,9 @@ public class PropertiesConfig extends AbstractCertificateAndProxyConfig implemen
 			logger.warn("DSF FHIR server base URL: '{}', should not end in '/', removing trailing '/'",
 					dsfServerBaseUrl);
 
-		logger.info(
-				"Concurrency config: {process-threads: {}, engine-core-pool: {}, engine-queue: {}, engine-max-pool: {}}",
-				getProcessStartOrContinueThreads(), processEngineJobExecutorCorePoolSize,
-				processEngineJobExecutorQueueSize, processEngineJobExecutorMaxPoolSize);
+		logger.info("Concurrency config: {engine-core-pool: {}, engine-queue: {}, engine-max-pool: {}}",
+				processEngineJobExecutorCorePoolSize, processEngineJobExecutorQueueSize,
+				processEngineJobExecutorMaxPoolSize);
 
 		try
 		{
@@ -808,14 +803,6 @@ public class PropertiesConfig extends AbstractCertificateAndProxyConfig implemen
 	public List<String> getProcessRetired()
 	{
 		return Collections.unmodifiableList(processRetired);
-	}
-
-	public int getProcessStartOrContinueThreads()
-	{
-		if (processStartOrContinueThreads <= 0)
-			return Runtime.getRuntime().availableProcessors();
-		else
-			return processStartOrContinueThreads;
 	}
 
 	public int getProcessEngineJobExecutorCorePoolSize()

@@ -15,8 +15,6 @@
  */
 package dev.dsf.fhir.client;
 
-import java.util.concurrent.CompletableFuture;
-
 import org.hl7.fhir.r4.model.Subscription;
 
 public interface Endpoint
@@ -45,9 +43,10 @@ public interface Endpoint
 	 *            not <code>null</code>
 	 * @param message
 	 *            not <code>null</code>
-	 * @return never <code>null</code>
+	 * @param performReconnect
+	 *            not <code>null</code>, execute this {@link Runnable} if the websocket should be reconnected
 	 */
-	CompletableFuture<Void> onMessage(Subscription subscription, String message);
+	void onMessage(Subscription subscription, String message, Runnable performReconnect);
 
 	default void onDisconnect()
 	{
