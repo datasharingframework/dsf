@@ -232,8 +232,7 @@ public class WebSocketSubscriptionManagerImpl implements WebSocketSubscriptionMa
 			{
 				executor.shutdownNow();
 				if (!executor.awaitTermination(60, TimeUnit.SECONDS))
-					logger.warn("{} executor did not terminate",
-							WebSocketSubscriptionManagerImpl.class.getSimpleName());
+					logger.warn("Executor did not terminate");
 			}
 		}
 		catch (InterruptedException ie)

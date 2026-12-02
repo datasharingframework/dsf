@@ -171,7 +171,7 @@ public class DsfClientProviderImpl implements DsfClientProvider, DisposableBean
 			{
 				scheduler.shutdownNow();
 				if (!scheduler.awaitTermination(60, TimeUnit.SECONDS))
-					logger.warn("DsfClientProvider scheduler did not terminate");
+					logger.warn("Scheduler did not terminate");
 			}
 		}
 		catch (InterruptedException ie)

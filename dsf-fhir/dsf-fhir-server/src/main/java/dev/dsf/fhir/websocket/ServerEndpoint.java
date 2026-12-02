@@ -221,7 +221,7 @@ public class ServerEndpoint extends Endpoint implements DisposableBean
 			{
 				scheduler.shutdownNow();
 				if (!scheduler.awaitTermination(60, TimeUnit.SECONDS))
-					logger.warn("{} scheduler did not terminate", ServerEndpoint.class.getSimpleName());
+					logger.warn("Scheduler did not terminate");
 			}
 		}
 		catch (InterruptedException ie)
