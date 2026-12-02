@@ -137,7 +137,13 @@ public class FhirWebserviceClientJersey extends AbstractJerseyClient implements 
 			OperationOutcome outcome = response.readEntity(OperationOutcome.class);
 			String message = toString(outcome);
 
-			logger.warn("Request failed, OperationOutcome: {}", message);
+			if (outcome == null)
+				logger.warn("Request failed with status {} {}", response.getStatusInfo().getStatusCode(),
+						response.getStatusInfo().getReasonPhrase(), message);
+			else
+				logger.warn("Request failed with status {}, OperationOutcome: {}",
+						response.getStatusInfo().getStatusCode(), response.getStatusInfo().getReasonPhrase(), message);
+
 			return new WebApplicationException(message, response.getStatus());
 		}
 		catch (ProcessingException e)
