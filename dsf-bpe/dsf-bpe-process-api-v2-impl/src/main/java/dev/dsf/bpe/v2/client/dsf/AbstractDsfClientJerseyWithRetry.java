@@ -17,6 +17,7 @@ package dev.dsf.bpe.v2.client.dsf;
 
 import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.function.Supplier;
 
 import org.apache.hc.client5.http.ConnectTimeoutException;
@@ -126,7 +127,9 @@ public abstract class AbstractDsfClientJerseyWithRetry
 
 	private boolean isRetryStatusCode(WebApplicationException e)
 	{
-		return Status.Family.SERVER_ERROR.equals(e.getResponse().getStatusInfo().getFamily());
+		return Status.Family.SERVER_ERROR.equals(e.getResponse().getStatusInfo().getFamily())
+				&& !EnumSet.of(Status.NOT_IMPLEMENTED, Status.HTTP_VERSION_NOT_SUPPORTED)
+						.contains(e.getResponse().getStatusInfo());
 	}
 
 	private boolean isRetryCause(Throwable cause)
