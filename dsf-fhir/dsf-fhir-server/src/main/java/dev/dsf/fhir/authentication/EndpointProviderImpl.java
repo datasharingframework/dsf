@@ -52,8 +52,7 @@ public class EndpointProviderImpl implements EndpointProvider
 	@Override
 	public Optional<Endpoint> getLocalEndpoint()
 	{
-		return exceptionHandler.catchAndLogSqlExceptionAndIfReturn(
-				() -> dao.readActiveNotDeletedByAddress(serverBaseUrl), Optional::empty);
+		return exceptionHandler.handleSqlException(() -> dao.readActiveNotDeletedByAddress(serverBaseUrl));
 	}
 
 	@Override
@@ -72,8 +71,8 @@ public class EndpointProviderImpl implements EndpointProvider
 	@Override
 	public Optional<Endpoint> getEndpoint(Organization organization, String thumbprint)
 	{
-		Optional<Endpoint> endpoint = exceptionHandler.catchAndLogSqlExceptionAndIfReturn(
-				() -> dao.readActiveNotDeletedByThumbprint(thumbprint), Optional::empty);
+		Optional<Endpoint> endpoint = exceptionHandler
+				.handleSqlException(() -> dao.readActiveNotDeletedByThumbprint(thumbprint));
 
 		if (endpoint.isEmpty())
 		{

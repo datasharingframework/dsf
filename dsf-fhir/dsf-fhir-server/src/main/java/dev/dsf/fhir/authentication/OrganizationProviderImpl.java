@@ -55,15 +55,14 @@ public class OrganizationProviderImpl implements OrganizationProvider
 		if (thumbprint == null)
 			return Optional.empty();
 
-		return exceptionHandler.catchAndLogSqlExceptionAndIfReturn(
-				() -> dao.readActiveNotDeletedByThumbprint(thumbprint), Optional::empty);
+		return exceptionHandler.handleSqlException(() -> dao.readActiveNotDeletedByThumbprint(thumbprint));
 	}
 
 	@Override
 	public Optional<Organization> getLocalOrganization()
 	{
-		return exceptionHandler.catchAndLogSqlExceptionAndIfReturn(
-				() -> dao.readActiveNotDeletedByIdentifier(localOrganizationIdentifierValue), Optional::empty);
+		return exceptionHandler
+				.handleSqlException(() -> dao.readActiveNotDeletedByIdentifier(localOrganizationIdentifierValue));
 	}
 
 	@Override
