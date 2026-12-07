@@ -51,8 +51,8 @@ public class BaseOidcClientJersey implements BaseOidcClient
 		requestDebugLogger.setLevel(Level.INFO);
 	}
 
-	private final String baseUrl;
-	private final String discoveryPath;
+	protected final String baseUrl;
+	protected final String discoveryPath;
 
 	protected final Client client;
 

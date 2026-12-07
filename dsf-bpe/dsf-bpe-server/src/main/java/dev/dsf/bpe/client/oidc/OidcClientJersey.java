@@ -23,14 +23,11 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.logging.Level;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.AlgorithmMismatchException;
 import com.auth0.jwt.exceptions.IncorrectClaimException;
 import com.auth0.jwt.exceptions.JWTDecodeException;
@@ -43,6 +40,7 @@ import com.auth0.jwt.interfaces.Verification;
 import dev.dsf.bpe.api.client.oidc.Configuration;
 import dev.dsf.bpe.api.client.oidc.OidcClientException;
 import dev.dsf.bpe.client.oidc.JwksImpl.JwksKeyImpl;
+import dev.dsf.common.oidc.BaseJwtVerifierImpl;
 import dev.dsf.common.oidc.BaseOidcClientJersey;
 import dev.dsf.common.oidc.Jwks;
 import dev.dsf.common.oidc.Jwks.JwksKey;
@@ -67,9 +65,10 @@ public class OidcClientJersey extends BaseOidcClientJersey
 
 	private final String clientId;
 	private final char[] clientSecret;
-	private final Duration notBeforeIssuedAtExpiresAtLeewaySeconds;
 	private final List<String> requiredAudiences = new ArrayList<>();
 	private final boolean verifyAuthorizedParty;
+
+	private final BaseJwtVerifierImpl verifier;
 
 	/**
 	 * @param baseUrl
@@ -99,7 +98,7 @@ public class OidcClientJersey extends BaseOidcClientJersey
 	 * @param readTimeout
 	 *            not <code>null</code>
 	 * @param logRequestsAndResponses
-	 * @param notBeforeIssuedAtExpiresAtLeewaySeconds
+	 * @param notBeforeIssuedAtExpiresAtLeeway
 	 *            not <code>null</code>
 	 * @param requiredAudiences
 	 *            may be <code>null</code>
@@ -108,19 +107,19 @@ public class OidcClientJersey extends BaseOidcClientJersey
 	public OidcClientJersey(String baseUrl, String discoveryPath, String clientId, char[] clientSecret,
 			KeyStore trustStore, KeyStore keyStore, char[] keyStorePassword, String proxySchemeHostPort,
 			String proxyUserName, char[] proxyPassword, String userAgentValue, Duration connectTimeout,
-			Duration readTimeout, boolean logRequestsAndResponses, Duration notBeforeIssuedAtExpiresAtLeewaySeconds,
+			Duration readTimeout, boolean logRequestsAndResponses, Duration notBeforeIssuedAtExpiresAtLeeway,
 			List<String> requiredAudiences, boolean verifyAuthorizedParty)
 	{
 		super(baseUrl, discoveryPath, trustStore, keyStore, keyStorePassword, proxySchemeHostPort, proxyUserName,
 				proxyPassword, userAgentValue, connectTimeout, readTimeout, logRequestsAndResponses);
 
-		this.clientId = clientId;
-		this.clientSecret = clientSecret;
-		this.notBeforeIssuedAtExpiresAtLeewaySeconds = Objects.requireNonNull(notBeforeIssuedAtExpiresAtLeewaySeconds,
-				"notBeforeIssuedAtExpiresAtLeewaySeconds");
+		this.clientId = Objects.requireNonNull(clientId, "clientId");
+		this.clientSecret = Objects.requireNonNull(clientSecret, "clientSecret");
 		if (requiredAudiences != null)
 			this.requiredAudiences.addAll(requiredAudiences);
 		this.verifyAuthorizedParty = verifyAuthorizedParty;
+
+		verifier = new BaseJwtVerifierImpl("Access", baseUrl, notBeforeIssuedAtExpiresAtLeeway);
 	}
 
 	private void logUnexpectedResponseAndClose(Response response)
@@ -176,63 +175,45 @@ public class OidcClientJersey extends BaseOidcClientJersey
 	{
 		try
 		{
-			DecodedJWT decoded = JWT.decode(accessToken);
-			String keyId = decoded.getKeyId();
+			Verification v = verifier.createVerification(accessToken, jwks);
 
-			if (keyId == null)
-				throw new OidcClientException("Access token has no kid property");
+			if (requiredAudiences.size() == 1)
+				v.withAudience(requiredAudiences.get(0));
+			else if (requiredAudiences.size() > 1)
+				v.withAudience(requiredAudiences.toArray(String[]::new));
 
-			Optional<JwksKey> key = jwks.getKey(keyId);
-			if (key.isEmpty() || !key.get().use().equals("sig"))
-				throw new OidcClientException("Access token key with kid '" + keyId + "'  and use 'sig' not in JWKS");
+			if (verifyAuthorizedParty)
+				v.withClaim("azp", clientId);
 
-			Optional<Algorithm> algorithm = key.flatMap(JwksKey::toAlgorithm);
-			if (algorithm.isEmpty())
-			{
-				throw new OidcClientException("Access token key with kid '" + keyId
-						+ "' has unsupported type (kty) / algorithm (alg) / key-size in JWKS");
-			}
-
-			try
-			{
-				Verification v = JWT.require(algorithm.get())
-						.acceptLeeway(notBeforeIssuedAtExpiresAtLeewaySeconds.getSeconds());
-
-				if (requiredAudiences.size() == 1)
-					v.withAudience(requiredAudiences.get(0));
-				else if (requiredAudiences.size() > 1)
-					v.withAudience(requiredAudiences.toArray(String[]::new));
-
-				if (verifyAuthorizedParty)
-					v.withClaim("azp", clientId);
-
-				return v.build().verify(decoded);
-			}
-			catch (AlgorithmMismatchException e)
-			{
-				throw new OidcClientException(
-						"JWT verification failed: algorithm not '" + algorithm.get().getName() + "'", e);
-			}
-			catch (SignatureVerificationException e)
-			{
-				throw new OidcClientException("JWT verification failed: signature invalid", e);
-			}
-			catch (TokenExpiredException e)
-			{
-				throw new OidcClientException("JWT verification failed: token expired", e);
-			}
-			catch (IncorrectClaimException e)
-			{
-				throw new OidcClientException("JWT verification failed: claim contained unexpected value", e);
-			}
-			catch (JWTVerificationException e)
-			{
-				throw new OidcClientException("JWT verification failed", e);
-			}
+			return v.build().verify(accessToken);
+		}
+		catch (dev.dsf.common.oidc.OidcClientException e)
+		{
+			throw new OidcClientException(e.getMessage(), e.getCause());
+		}
+		catch (AlgorithmMismatchException e)
+		{
+			throw new OidcClientException("JWT verification failed: JWKS/token algorithm mismatch", e);
+		}
+		catch (SignatureVerificationException e)
+		{
+			throw new OidcClientException("JWT verification failed: signature invalid", e);
+		}
+		catch (TokenExpiredException e)
+		{
+			throw new OidcClientException("JWT verification failed: token expired", e);
+		}
+		catch (IncorrectClaimException e)
+		{
+			throw new OidcClientException("JWT verification failed: claim contained unexpected value", e);
 		}
 		catch (JWTDecodeException e)
 		{
 			throw new OidcClientException("Unable to parse access token", e);
+		}
+		catch (JWTVerificationException e)
+		{
+			throw new OidcClientException("JWT verification failed", e);
 		}
 	}
 
@@ -243,51 +224,107 @@ public class OidcClientJersey extends BaseOidcClientJersey
 			@Override
 			public dev.dsf.bpe.api.client.oidc.Jwks getJwks(Configuration configuration) throws OidcClientException
 			{
-				return toJwksImpl(OidcClientJersey.this.getJwks(toOidcConfiguration(configuration)));
+				try
+				{
+					return toJwksImpl(OidcClientJersey.this.getJwks(toOidcConfiguration(configuration)));
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			@Override
 			public Configuration getConfiguration() throws OidcClientException
 			{
-				return toConfigurationImpl(OidcClientJersey.this.getConfiguration());
+				try
+				{
+					return toConfigurationImpl(OidcClientJersey.this.getConfiguration());
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			@Override
 			public DecodedJWT getAccessTokenDecoded(Configuration configuration, dev.dsf.bpe.api.client.oidc.Jwks jwks)
 					throws OidcClientException
 			{
-				return OidcClientJersey.this.getAccessTokenDecoded(toOidcConfiguration(configuration), toJwks(jwks));
+				try
+				{
+					return OidcClientJersey.this.getAccessTokenDecoded(toOidcConfiguration(configuration),
+							toJwks(jwks));
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			@Override
 			public DecodedJWT getAccessTokenDecoded() throws OidcClientException
 			{
-				return OidcClientJersey.this.getAccessTokenDecoded();
+				try
+				{
+					return OidcClientJersey.this.getAccessTokenDecoded();
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			private OidcConfiguration toOidcConfiguration(Configuration configuration)
 			{
-				return new OidcConfiguration(configuration.getIssuer(), configuration.getTokenEndpoint(),
-						configuration.getJwksUri(), configuration.getGrantTypesSupported());
+				try
+				{
+					return new OidcConfiguration(configuration.getIssuer(), configuration.getTokenEndpoint(),
+							configuration.getJwksUri(), configuration.getGrantTypesSupported());
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			private dev.dsf.bpe.api.client.oidc.Jwks toJwksImpl(Jwks jwks)
 			{
-				return new JwksImpl(jwks.getKeys().stream().map(
-						k -> new JwksKeyImpl(k.kid(), k.kty(), k.alg(), k.crv(), k.use(), k.n(), k.e(), k.x(), k.y()))
-						.toList());
+				try
+				{
+					return new JwksImpl(jwks.getKeys().stream().map(k -> new JwksKeyImpl(k.kid(), k.kty(), k.alg(),
+							k.crv(), k.use(), k.keyOps(), k.n(), k.e(), k.x(), k.y())).toList());
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			private Configuration toConfigurationImpl(OidcConfiguration configuration)
 			{
-				return new ConfigurationImpl(configuration.issuer(), configuration.tokenEndpoint(),
-						configuration.jwksUri(), configuration.grantTypesSupported());
+				try
+				{
+					return new ConfigurationImpl(configuration.issuer(), configuration.tokenEndpoint(),
+							configuration.jwksUri(), configuration.grantTypesSupported());
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			private Jwks toJwks(dev.dsf.bpe.api.client.oidc.Jwks jwks)
 			{
-				return new Jwks(jwks.getKeys().stream().map(k -> new JwksKey(k.getKid(), k.getKty(), k.getAlg(),
-						k.getCrv(), k.getUse(), k.getN(), k.getE(), k.getX(), k.getY())).toList());
+				try
+				{
+					return new Jwks(jwks.getKeys().stream().map(k -> new JwksKey(k.getKid(), k.getKty(), k.getAlg(),
+							k.getCrv(), k.getUse(), k.getKeyOps(), k.getN(), k.getE(), k.getX(), k.getY())).toList());
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 		};
 	}
