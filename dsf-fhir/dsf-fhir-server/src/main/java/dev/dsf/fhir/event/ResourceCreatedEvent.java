@@ -19,7 +19,7 @@ import org.hl7.fhir.r4.model.Resource;
 
 public class ResourceCreatedEvent extends AbstractEventWithResource implements Event
 {
-	public ResourceCreatedEvent(Class<? extends Resource> type, Resource resource)
+	ResourceCreatedEvent(Class<? extends Resource> type, Resource resource)
 	{
 		super(type, resource);
 	}

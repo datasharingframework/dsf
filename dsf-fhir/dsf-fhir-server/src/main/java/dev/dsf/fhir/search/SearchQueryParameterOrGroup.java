@@ -28,6 +28,7 @@ import java.util.stream.IntStream;
 import org.hl7.fhir.r4.model.Resource;
 
 import dev.dsf.fhir.dao.jdbc.PgObjectFactory;
+import dev.dsf.fhir.dao.provider.DaoProvider;
 import dev.dsf.fhir.function.BiFunctionWithSqlException;
 
 public class SearchQueryParameterOrGroup<R extends Resource> implements SearchQueryParameter<R>
@@ -40,6 +41,13 @@ public class SearchQueryParameterOrGroup<R extends Resource> implements SearchQu
 	public SearchQueryParameterOrGroup(Supplier<SearchQueryParameter<R>> supplier)
 	{
 		this.supplier = supplier;
+	}
+
+	@Override
+	public void resolveReferencesForMatching(Resource resource, DaoProvider daoProvider) throws SQLException
+	{
+		for (SearchQueryParameter<R> p : searchParameters)
+			p.resolveReferencesForMatching(resource, daoProvider);
 	}
 
 	@Override

@@ -50,36 +50,42 @@ public class ExistingResourceLoaderImpl<R extends Resource> implements ExistingR
 	private final ResourceHandler<R> handler;
 	private final String resourceName;
 	private final Class<R> resourceClass;
+	private final Map<String, List<String>> searchCriteriaQueryParameters = new HashMap<>();
 
 	public ExistingResourceLoaderImpl(LastEventTimeDao lastEventTimeDao, ResourceHandler<R> handler,
-			WebserviceClient webserviceClient, String resourceName, Class<R> resourceClass)
+			WebserviceClient webserviceClient, String resourceName, Class<R> resourceClass,
+			Map<String, List<String>> searchCriteriaQueryParameters)
 	{
 		this.lastEventTimeDao = lastEventTimeDao;
 		this.handler = handler;
 		this.webserviceClient = webserviceClient;
 		this.resourceName = resourceName;
 		this.resourceClass = resourceClass;
+
+		if (searchCriteriaQueryParameters != null)
+			searchCriteriaQueryParameters.forEach((k, v) -> this.searchCriteriaQueryParameters.put(k, List.copyOf(v)));
 	}
 
 	@Override
-	public void readExistingResources(Map<String, List<String>> searchCriteriaQueryParameters)
+	public void readExistingResources()
 	{
 		// executing search until call results in no more found tasks
-		while (doReadExistingResources(searchCriteriaQueryParameters))
+		while (doReadExistingResources())
 			;
 	}
 
-	private boolean doReadExistingResources(Map<String, List<String>> searchCriteriaQueryParameters)
+	private boolean doReadExistingResources()
 	{
 		Map<String, List<String>> queryParams = new HashMap<>(searchCriteriaQueryParameters);
 		Optional<LocalDateTime> readLastEventTime = readLastEventTime();
 
+		// ge: to capture resources with the same millisecond _lastUpdated value across pages
 		readLastEventTime.ifPresent(lastEventTime -> queryParams.put(PARAM_LAST_UPDATED,
-				List.of("gt" + lastEventTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))));
+				List.of("ge" + lastEventTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))));
 
 		queryParams.put(PARAM_COUNT, List.of(String.valueOf(RESULT_PAGE_COUNT)));
 		queryParams.put(PARAM_PAGE, List.of("1"));
-		queryParams.put(PARAM_SORT, List.of(PARAM_LAST_UPDATED));
+		queryParams.put(PARAM_SORT, List.of(PARAM_LAST_UPDATED + ",_id"));
 
 		UriBuilder builder = UriBuilder.fromPath(resourceName);
 		queryParams.forEach((k, v) -> builder.replaceQueryParam(k, v.toArray()));

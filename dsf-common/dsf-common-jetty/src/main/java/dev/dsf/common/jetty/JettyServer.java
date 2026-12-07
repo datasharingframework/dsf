@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -51,6 +52,7 @@ import org.eclipse.jetty.util.resource.PathResourceFactory;
 import org.eclipse.jetty.util.resource.Resource;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
+import org.eclipse.jetty.util.thread.ScheduledExecutorScheduler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -264,7 +266,17 @@ public final class JettyServer
 			List<Class<? extends ServletContainerInitializer>> servletContainerInitializers,
 			Map<String, String> initParameters, BiConsumer<WebAppContext, Supplier<Integer>> securityHandlerConfigurer)
 	{
-		server = new Server(threadPool());
+		// VirtualThreadPool not working on windows with JDK 25, see
+		// https://github.com/jetty/jetty.project/issues/15460
+		// https://bugs.openjdk.org/browse/JDK-8389671
+
+		QueuedThreadPool threadPool = new QueuedThreadPool();
+		threadPool.setName("jetty-server");
+		threadPool.setVirtualThreadsExecutor(Executors.newVirtualThreadPerTaskExecutor());
+
+		ScheduledExecutorScheduler scheduler = new ScheduledExecutorScheduler("jetty-scheduler", false);
+
+		server = new Server(threadPool, scheduler, null);
 		apiConnector = apiConnectorProvider.apply(server);
 		server.addConnector(apiConnector);
 		statusConnector = statusConnectorProvider.apply(server);
@@ -276,13 +288,6 @@ public final class JettyServer
 
 		server.setHandler(webAppContext);
 		server.setErrorHandler(statusCodeOnlyErrorHandler());
-	}
-
-	private QueuedThreadPool threadPool()
-	{
-		QueuedThreadPool threadPool = new QueuedThreadPool();
-		threadPool.setName("jetty-server");
-		return threadPool;
 	}
 
 	private WebAppContext webAppContext(String serverMavenModuleName, String contextPath,
@@ -336,7 +341,7 @@ public final class JettyServer
 			protected void generateResponse(Request request, Response response, int code, String message,
 					Throwable cause, Callback callback) throws IOException
 			{
-				logger.info("Error {}: {}", code, message);
+				logger.debug("Error respone status {}: {}", code, message);
 				callback.succeeded();
 			}
 		};
@@ -369,7 +374,7 @@ public final class JettyServer
 
 	public void addShutdownHook()
 	{
-		Runtime.getRuntime().addShutdownHook(new Thread(this::stop));
+		Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().name("jetty-shutdown").unstarted(this::stop));
 	}
 
 	public void stop()
