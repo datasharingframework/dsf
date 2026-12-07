@@ -31,6 +31,8 @@ public class JwtVerifierImpl implements JwtVerifier
 	private final BaseJwtVerifier backchannelLogoutTokenVerifier;
 	private final BaseJwtVerifier bearerTokenVerifier;
 
+	private final BaseOidcClient oidcClient;
+
 	/**
 	 * @param issuer
 	 *            not <code>null</code>
@@ -52,16 +54,19 @@ public class JwtVerifierImpl implements JwtVerifier
 		this.clientId = Objects.requireNonNull(clientId, "clientId");
 		this.bearerTokenAudience = bearerTokenAudience == null ? clientId : bearerTokenAudience;
 
-		this.backchannelLogoutTokenVerifier = new BaseJwtVerifierImpl("Logout", issuer, oidcClient::getJwks,
+		this.backchannelLogoutTokenVerifier = new BaseJwtVerifierImpl("Logout", issuer,
 				backchannelLogoutNotBeforeIssuedAtExpiresAtLeeway);
-		this.bearerTokenVerifier = new BaseJwtVerifierImpl("Bearer", issuer, oidcClient::getJwks,
+		this.bearerTokenVerifier = new BaseJwtVerifierImpl("Bearer", issuer,
 				bearerTokenNotBeforeIssuedAtExpiresAtLeeway);
+
+		this.oidcClient = oidcClient;
 	}
 
 	@Override
 	public DecodedJWT verifyBackchannelLogoutToken(String token) throws JWTVerificationException, OidcClientException
 	{
-		JWTVerifier verifier = backchannelLogoutTokenVerifier.createVerification(token).withAudience(clientId)
+		JWTVerifier verifier = backchannelLogoutTokenVerifier.createVerification(token, oidcClient.getJwks())
+				.withAudience(clientId)
 				.withClaim("events",
 						(claim, _) -> claim.asMap().containsKey("http://schemas.openid.net/event/backchannel-logout"))
 				.build();
@@ -72,7 +77,7 @@ public class JwtVerifierImpl implements JwtVerifier
 	@Override
 	public DecodedJWT verifyBearerToken(String token) throws JWTVerificationException, OidcClientException
 	{
-		Verification verification = bearerTokenVerifier.createVerification(token);
+		Verification verification = bearerTokenVerifier.createVerification(token, oidcClient.getJwks());
 
 		if (!bearerTokenAudience.isBlank())
 			verification.withAnyOfAudience(bearerTokenAudience);

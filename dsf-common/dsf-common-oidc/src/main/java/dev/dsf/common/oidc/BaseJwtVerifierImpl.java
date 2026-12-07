@@ -18,7 +18,6 @@ package dev.dsf.common.oidc;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
@@ -31,7 +30,6 @@ public class BaseJwtVerifierImpl implements BaseJwtVerifier
 {
 	private final String tokenType;
 	private final String issuer;
-	private final Supplier<Jwks> jwksSupplier;
 	private final Duration notBeforeIssuedAtExpiresAtLeeway;
 
 	/**
@@ -44,24 +42,22 @@ public class BaseJwtVerifierImpl implements BaseJwtVerifier
 	 * @param notBeforeIssuedAtExpiresAtLeeway
 	 *            not <code>null</code>
 	 */
-	public BaseJwtVerifierImpl(String tokenType, String issuer, Supplier<Jwks> jwksSupplier,
-			Duration notBeforeIssuedAtExpiresAtLeeway)
+	public BaseJwtVerifierImpl(String tokenType, String issuer, Duration notBeforeIssuedAtExpiresAtLeeway)
 	{
 		this.tokenType = Objects.requireNonNull(tokenType, "tokenType");
 		this.issuer = Objects.requireNonNull(issuer, "issuer");
-		this.jwksSupplier = Objects.requireNonNull(jwksSupplier, "jwksSupplier");
 		this.notBeforeIssuedAtExpiresAtLeeway = Objects.requireNonNull(notBeforeIssuedAtExpiresAtLeeway,
 				"notBeforeIssuedAtExpiresAtLeeway");
 	}
 
 	@Override
-	public Verification createVerification(String token) throws OidcClientException
+	public Verification createVerification(String token, Jwks jwks) throws OidcClientException
 	{
 		DecodedJWT decoded = JWT.decode(token);
 		String keyId = decoded.getKeyId();
 		String alg = decoded.getAlgorithm();
 
-		Optional<JwksKey> key = jwksSupplier.get().getKey(keyId);
+		Optional<JwksKey> key = jwks.getKey(keyId);
 		if (key.isEmpty())
 			throw new OidcClientException(tokenType + " token key not in JWKS");
 		else if (!key.get().isSignatureVerifyKey())

@@ -61,6 +61,7 @@ public class BaseJwtVerifierTest
 	private KeyPair keyPair;
 	private ECPublicKey publicKey;
 	private ECPrivateKey privateKey;
+	private Jwks jwks;
 
 	private BaseJwtVerifier verifier;
 
@@ -75,9 +76,9 @@ public class BaseJwtVerifierTest
 		publicKey = (ECPublicKey) keyPair.getPublic();
 		privateKey = (ECPrivateKey) keyPair.getPrivate();
 
-		Jwks jwks = loadJwks(createJwksJson(publicKey));
+		jwks = loadJwks(createJwksJson(publicKey));
 
-		verifier = new BaseJwtVerifierImpl(TOKEN_TYPE, ISSUER, () -> jwks, LEEWAY);
+		verifier = new BaseJwtVerifierImpl(TOKEN_TYPE, ISSUER, LEEWAY);
 	}
 
 	private static Jwks loadJwks(String jwksJson) throws JsonMappingException, JsonProcessingException
@@ -128,7 +129,7 @@ public class BaseJwtVerifierTest
 				.withIssuedAt(Date.from(now.minusSeconds(10))).withNotBefore(Date.from(now.minusSeconds(5)))
 				.withExpiresAt(Date.from(now.plusSeconds(300))).sign(Algorithm.ECDSA384(null, privateKey));
 
-		JWTVerifier jwtVerifier = verifier.createVerification(token).build();
+		JWTVerifier jwtVerifier = verifier.createVerification(token, jwks).build();
 
 		DecodedJWT decoded = jwtVerifier.verify(token);
 
@@ -152,7 +153,7 @@ public class BaseJwtVerifierTest
 				.withExpiresAt(Date.from(now.plusSeconds(300)))
 				.sign(Algorithm.ECDSA384(null, (ECPrivateKey) differentKeyPair.getPrivate()));
 
-		JWTVerifier jwtVerifier = verifier.createVerification(token).build();
+		JWTVerifier jwtVerifier = verifier.createVerification(token, jwks).build();
 
 		assertThrows(JWTVerificationException.class, () -> jwtVerifier.verify(token));
 	}
@@ -167,7 +168,7 @@ public class BaseJwtVerifierTest
 				.withNotBefore(Date.from(now.minusSeconds(5))).withExpiresAt(Date.from(now.plusSeconds(300)))
 				.sign(Algorithm.ECDSA384(null, privateKey));
 
-		JWTVerifier jwtVerifier = verifier.createVerification(token).build();
+		JWTVerifier jwtVerifier = verifier.createVerification(token, jwks).build();
 
 		assertThrows(JWTVerificationException.class, () -> jwtVerifier.verify(token));
 	}
@@ -181,7 +182,7 @@ public class BaseJwtVerifierTest
 				.withIssuedAt(Date.from(now.minusSeconds(120))).withNotBefore(Date.from(now.minusSeconds(120)))
 				.withExpiresAt(Date.from(now.minusSeconds(60))).sign(Algorithm.ECDSA384(null, privateKey));
 
-		JWTVerifier jwtVerifier = verifier.createVerification(token).build();
+		JWTVerifier jwtVerifier = verifier.createVerification(token, jwks).build();
 
 		assertThrows(JWTVerificationException.class, () -> jwtVerifier.verify(token));
 	}
@@ -247,24 +248,16 @@ public class BaseJwtVerifierTest
 				+ Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[] { 1, 2, 3 });
 	}
 
-	private BaseJwtVerifierImpl verifierFor(String jwksJson) throws JsonMappingException, JsonProcessingException
-	{
-		Jwks jwks = loadJwks(jwksJson);
-
-		return new BaseJwtVerifierImpl(TOKEN_TYPE, "https://issuer.example.com", () -> jwks, Duration.ofSeconds(30));
-	}
-
 	@Test
 	public void shouldRejectHmacAlgorithm() throws Exception
 	{
 		KeyPair rsa = generateRsaKeyPair();
 
-		String jwks = jwksDocument(rsaJwk(rsa, "RS256", "sig", List.of("verify")));
-
-		BaseJwtVerifierImpl verifier = verifierFor(jwks);
+		String jwksJson = jwksDocument(rsaJwk(rsa, "RS256", "sig", List.of("verify")));
+		Jwks jwks = loadJwks(jwksJson);
 
 		assertThrows(OidcClientException.class,
-				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("HS256")));
+				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("HS256"), jwks));
 	}
 
 	@Test
@@ -272,10 +265,11 @@ public class BaseJwtVerifierTest
 	{
 		KeyPair rsa = generateRsaKeyPair();
 
-		BaseJwtVerifierImpl verifier = verifierFor(jwksDocument(rsaJwk(rsa, "RS256", "sig", List.of("verify"))));
+		String jwksJson = jwksDocument(rsaJwk(rsa, "RS256", "sig", List.of("verify")));
+		Jwks jwks = loadJwks(jwksJson);
 
 		assertThrows(OidcClientException.class,
-				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("none")));
+				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("none"), jwks));
 	}
 
 	@Test
@@ -283,10 +277,11 @@ public class BaseJwtVerifierTest
 	{
 		KeyPair rsa = generateRsaKeyPair();
 
-		BaseJwtVerifierImpl verifier = verifierFor(jwksDocument(rsaJwk(rsa, "RS256", "sig", List.of("verify"))));
+		String jwksJson = jwksDocument(rsaJwk(rsa, "RS256", "sig", List.of("verify")));
+		Jwks jwks = loadJwks(jwksJson);
 
 		assertThrows(OidcClientException.class,
-				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("PS256")));
+				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("PS256"), jwks));
 	}
 
 	@Test
@@ -294,12 +289,11 @@ public class BaseJwtVerifierTest
 	{
 		KeyPair rsa = generateRsaKeyPair();
 
-		String jwks = jwksDocument(rsaJwk(rsa, "RS256", "sig", List.of("sign")));
-
-		BaseJwtVerifierImpl verifier = verifierFor(jwks);
+		String jwksJson = jwksDocument(rsaJwk(rsa, "RS256", "sig", List.of("sign")));
+		Jwks jwks = loadJwks(jwksJson);
 
 		OidcClientException exception = assertThrows(OidcClientException.class,
-				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("RS256")));
+				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("RS256"), jwks));
 
 		assertEquals(TOKEN_TYPE + " token key with use 'sig' or key_ops 'verify' not in JWKS", exception.getMessage());
 	}
@@ -309,12 +303,11 @@ public class BaseJwtVerifierTest
 	{
 		KeyPair rsa = generateRsaKeyPair();
 
-		String jwks = jwksDocument(rsaJwk(rsa, "RS256", "enc", List.of("verify")));
-
-		BaseJwtVerifierImpl verifier = verifierFor(jwks);
+		String jwksJson = jwksDocument(rsaJwk(rsa, "RS256", "enc", List.of("verify")));
+		Jwks jwks = loadJwks(jwksJson);
 
 		OidcClientException exception = assertThrows(OidcClientException.class,
-				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("RS256")));
+				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("RS256"), jwks));
 
 		assertEquals(TOKEN_TYPE + " token key with use 'sig' or key_ops 'verify' not in JWKS", exception.getMessage());
 	}
@@ -325,12 +318,11 @@ public class BaseJwtVerifierTest
 		KeyPair rsa = generateRsaKeyPair();
 
 		// "use" allows signatures, but key_ops permits signing only.
-		String jwks = jwksDocument(rsaJwk(rsa, "RS256", "sig", List.of("sign")));
-
-		BaseJwtVerifierImpl verifier = verifierFor(jwks);
+		String jwksJson = jwksDocument(rsaJwk(rsa, "RS256", "sig", List.of("sign")));
+		Jwks jwks = loadJwks(jwksJson);
 
 		assertThrows(OidcClientException.class,
-				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("RS256")));
+				() -> verifier.createVerification(createTokenWithHeaderAlgorithm("RS256"), jwks));
 	}
 
 	@Test
@@ -350,16 +342,17 @@ public class BaseJwtVerifierTest
 				""".formatted(encodeUnsigned(((RSAPublicKey) pair.getPublic()).getModulus()),
 				encodeUnsigned(((RSAPublicKey) pair.getPublic()).getPublicExponent()));
 
-		BaseJwtVerifierImpl verifier = verifierFor(jwksDocument(jwk));
+		String jwksJson = jwksDocument(jwk);
+		Jwks jwks = loadJwks(jwksJson);
 
 		Instant now = Instant.now();
 
-		String token = JWT.create().withKeyId("test-key").withIssuer("https://issuer.example.com").withSubject("alice")
+		String token = JWT.create().withKeyId("test-key").withIssuer(ISSUER).withSubject("alice")
 				.withIssuedAt(Date.from(now.minusSeconds(10))).withNotBefore(Date.from(now.minusSeconds(5)))
 				.withExpiresAt(Date.from(now.plusSeconds(300)))
 				.sign(Algorithm.RSA256(null, (RSAPrivateKey) pair.getPrivate()));
 
-		DecodedJWT decoded = verifier.createVerification(token).build().verify(token);
+		DecodedJWT decoded = verifier.createVerification(token, jwks).build().verify(token);
 
 		assertEquals("RS256", decoded.getAlgorithm());
 		assertEquals("alice", decoded.getSubject());
@@ -382,12 +375,13 @@ public class BaseJwtVerifierTest
 				""".formatted(encodeUnsigned(((RSAPublicKey) pair.getPublic()).getModulus()),
 				encodeUnsigned(((RSAPublicKey) pair.getPublic()).getPublicExponent()));
 
-		BaseJwtVerifierImpl verifier = verifierFor(jwksDocument(jwk));
+		String jwksJson = jwksDocument(jwk);
+		Jwks jwks = loadJwks(jwksJson);
 
 		String token = createTokenWithHeaderAlgorithm("HS256");
 
 		OidcClientException exception = assertThrows(OidcClientException.class,
-				() -> verifier.createVerification(token));
+				() -> verifier.createVerification(token, jwks));
 
 		assertEquals(TOKEN_TYPE + " token key has unsupported type (kty) / algorithm (alg) / key-size",
 				exception.getMessage());
@@ -410,12 +404,13 @@ public class BaseJwtVerifierTest
 				""".formatted(encodeUnsigned(((RSAPublicKey) pair.getPublic()).getModulus()),
 				encodeUnsigned(((RSAPublicKey) pair.getPublic()).getPublicExponent()));
 
-		BaseJwtVerifierImpl verifier = verifierFor(jwksDocument(jwk));
+		String jwksJson = jwksDocument(jwk);
+		Jwks jwks = loadJwks(jwksJson);
 
 		String token = createTokenWithHeaderAlgorithm("ES384");
 
 		OidcClientException exception = assertThrows(OidcClientException.class,
-				() -> verifier.createVerification(token));
+				() -> verifier.createVerification(token, jwks));
 
 		assertEquals(TOKEN_TYPE + " token key has unsupported type (kty) / algorithm (alg) / key-size",
 				exception.getMessage());
@@ -426,13 +421,10 @@ public class BaseJwtVerifierTest
 	{
 		Jwks jwks = loadJwks("{\"keys\": []}");
 
-		BaseJwtVerifierImpl verifier = new BaseJwtVerifierImpl(TOKEN_TYPE, "https://issuer.example.com", () -> jwks,
-				Duration.ofSeconds(30));
-
 		String token = createTokenWithHeaderAlgorithm("RS256");
 
 		OidcClientException exception = assertThrows(OidcClientException.class,
-				() -> verifier.createVerification(token));
+				() -> verifier.createVerification(token, jwks));
 
 		assertEquals(TOKEN_TYPE + " token key not in JWKS", exception.getMessage());
 	}

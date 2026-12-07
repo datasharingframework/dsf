@@ -19,5 +19,5 @@ import com.auth0.jwt.interfaces.Verification;
 
 public interface BaseJwtVerifier
 {
-	Verification createVerification(String token) throws OidcClientException;
+	Verification createVerification(String token, Jwks jwks) throws OidcClientException;
 }

@@ -40,7 +40,6 @@ import com.auth0.jwt.interfaces.Verification;
 import dev.dsf.bpe.api.client.oidc.Configuration;
 import dev.dsf.bpe.api.client.oidc.OidcClientException;
 import dev.dsf.bpe.client.oidc.JwksImpl.JwksKeyImpl;
-import dev.dsf.common.oidc.BaseJwtVerifier;
 import dev.dsf.common.oidc.BaseJwtVerifierImpl;
 import dev.dsf.common.oidc.BaseOidcClientJersey;
 import dev.dsf.common.oidc.Jwks;
@@ -69,7 +68,7 @@ public class OidcClientJersey extends BaseOidcClientJersey
 	private final List<String> requiredAudiences = new ArrayList<>();
 	private final boolean verifyAuthorizedParty;
 
-	private final BaseJwtVerifier accessTokenVerifier;
+	private final BaseJwtVerifierImpl verifier;
 
 	/**
 	 * @param baseUrl
@@ -114,14 +113,13 @@ public class OidcClientJersey extends BaseOidcClientJersey
 		super(baseUrl, discoveryPath, trustStore, keyStore, keyStorePassword, proxySchemeHostPort, proxyUserName,
 				proxyPassword, userAgentValue, connectTimeout, readTimeout, logRequestsAndResponses);
 
-		this.clientId = clientId;
-		this.clientSecret = clientSecret;
+		this.clientId = Objects.requireNonNull(clientId, "clientId");
+		this.clientSecret = Objects.requireNonNull(clientSecret, "clientSecret");
 		if (requiredAudiences != null)
 			this.requiredAudiences.addAll(requiredAudiences);
 		this.verifyAuthorizedParty = verifyAuthorizedParty;
 
-		accessTokenVerifier = new BaseJwtVerifierImpl("Access", baseUrl, this::getJwks,
-				notBeforeIssuedAtExpiresAtLeeway);
+		verifier = new BaseJwtVerifierImpl("Access", baseUrl, notBeforeIssuedAtExpiresAtLeeway);
 	}
 
 	private void logUnexpectedResponseAndClose(Response response)
@@ -177,7 +175,7 @@ public class OidcClientJersey extends BaseOidcClientJersey
 	{
 		try
 		{
-			Verification v = accessTokenVerifier.createVerification(accessToken);
+			Verification v = verifier.createVerification(accessToken, jwks);
 
 			if (requiredAudiences.size() == 1)
 				v.withAudience(requiredAudiences.get(0));
