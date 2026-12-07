@@ -189,6 +189,10 @@ public class OidcClientJersey extends BaseOidcClientJersey
 
 			return v.build().verify(accessToken);
 		}
+		catch (dev.dsf.common.oidc.OidcClientException e)
+		{
+			throw new OidcClientException(e.getMessage(), e.getCause());
+		}
 		catch (AlgorithmMismatchException e)
 		{
 			throw new OidcClientException("JWT verification failed: JWKS/token algorithm mismatch", e);
@@ -222,50 +226,107 @@ public class OidcClientJersey extends BaseOidcClientJersey
 			@Override
 			public dev.dsf.bpe.api.client.oidc.Jwks getJwks(Configuration configuration) throws OidcClientException
 			{
-				return toJwksImpl(OidcClientJersey.this.getJwks(toOidcConfiguration(configuration)));
+				try
+				{
+					return toJwksImpl(OidcClientJersey.this.getJwks(toOidcConfiguration(configuration)));
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			@Override
 			public Configuration getConfiguration() throws OidcClientException
 			{
-				return toConfigurationImpl(OidcClientJersey.this.getConfiguration());
+				try
+				{
+					return toConfigurationImpl(OidcClientJersey.this.getConfiguration());
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			@Override
 			public DecodedJWT getAccessTokenDecoded(Configuration configuration, dev.dsf.bpe.api.client.oidc.Jwks jwks)
 					throws OidcClientException
 			{
-				return OidcClientJersey.this.getAccessTokenDecoded(toOidcConfiguration(configuration), toJwks(jwks));
+				try
+				{
+					return OidcClientJersey.this.getAccessTokenDecoded(toOidcConfiguration(configuration),
+							toJwks(jwks));
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			@Override
 			public DecodedJWT getAccessTokenDecoded() throws OidcClientException
 			{
-				return OidcClientJersey.this.getAccessTokenDecoded();
+				try
+				{
+					return OidcClientJersey.this.getAccessTokenDecoded();
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			private OidcConfiguration toOidcConfiguration(Configuration configuration)
 			{
-				return new OidcConfiguration(configuration.getIssuer(), configuration.getTokenEndpoint(),
-						configuration.getJwksUri(), configuration.getGrantTypesSupported());
+				try
+				{
+					return new OidcConfiguration(configuration.getIssuer(), configuration.getTokenEndpoint(),
+							configuration.getJwksUri(), configuration.getGrantTypesSupported());
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			private dev.dsf.bpe.api.client.oidc.Jwks toJwksImpl(Jwks jwks)
 			{
-				return new JwksImpl(jwks.getKeys().stream().map(k -> new JwksKeyImpl(k.kid(), k.kty(), k.alg(), k.crv(),
-						k.use(), k.keyOps(), k.n(), k.e(), k.x(), k.y())).toList());
+				try
+				{
+					return new JwksImpl(jwks.getKeys().stream().map(k -> new JwksKeyImpl(k.kid(), k.kty(), k.alg(),
+							k.crv(), k.use(), k.keyOps(), k.n(), k.e(), k.x(), k.y())).toList());
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			private Configuration toConfigurationImpl(OidcConfiguration configuration)
 			{
-				return new ConfigurationImpl(configuration.issuer(), configuration.tokenEndpoint(),
-						configuration.jwksUri(), configuration.grantTypesSupported());
+				try
+				{
+					return new ConfigurationImpl(configuration.issuer(), configuration.tokenEndpoint(),
+							configuration.jwksUri(), configuration.grantTypesSupported());
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 
 			private Jwks toJwks(dev.dsf.bpe.api.client.oidc.Jwks jwks)
 			{
-				return new Jwks(jwks.getKeys().stream().map(k -> new JwksKey(k.getKid(), k.getKty(), k.getAlg(),
-						k.getCrv(), k.getUse(), k.getKeyOps(), k.getN(), k.getE(), k.getX(), k.getY())).toList());
+				try
+				{
+					return new Jwks(jwks.getKeys().stream().map(k -> new JwksKey(k.getKid(), k.getKty(), k.getAlg(),
+							k.getCrv(), k.getUse(), k.getKeyOps(), k.getN(), k.getE(), k.getX(), k.getY())).toList());
+				}
+				catch (dev.dsf.common.oidc.OidcClientException e)
+				{
+					throw new OidcClientException(e.getMessage(), e.getCause());
+				}
 			}
 		};
 	}

@@ -286,27 +286,55 @@ public class OidcClientDelegate implements OidcClient
 	@Override
 	public Configuration getConfiguration() throws OidcClientException
 	{
-		var configuration = delegate.getConfiguration();
-		return configuration == null ? null : new ConfigurationApiDelegate(configuration);
+		try
+		{
+			var configuration = delegate.getConfiguration();
+			return configuration == null ? null : new ConfigurationApiDelegate(configuration);
+		}
+		catch (dev.dsf.bpe.api.client.oidc.OidcClientException e)
+		{
+			throw new OidcClientException(e.getMessage(), e.getCause());
+		}
 	}
 
 	@Override
 	public Jwks getJwks() throws OidcClientException
 	{
-		var jwks = delegate.getJwks();
-		return jwks == null ? null : new JwksApiDelegate(jwks);
+		try
+		{
+			var jwks = delegate.getJwks();
+			return jwks == null ? null : new JwksApiDelegate(jwks);
+		}
+		catch (dev.dsf.bpe.api.client.oidc.OidcClientException e)
+		{
+			throw new OidcClientException(e.getMessage(), e.getCause());
+		}
 	}
 
 	@Override
 	public char[] getAccessToken() throws OidcClientException
 	{
-		return delegate.getAccessToken();
+		try
+		{
+			return delegate.getAccessToken();
+		}
+		catch (dev.dsf.bpe.api.client.oidc.OidcClientException e)
+		{
+			throw new OidcClientException(e.getMessage(), e.getCause());
+		}
 	}
 
 	@Override
 	public char[] getAccessToken(Configuration configuration, Jwks jwks) throws OidcClientException
 	{
-		return delegate.getAccessToken(configuration == null ? null : new ConfigurationV2Delegate(configuration),
-				jwks == null ? null : new JwksV2Delegate(jwks));
+		try
+		{
+			return delegate.getAccessToken(configuration == null ? null : new ConfigurationV2Delegate(configuration),
+					jwks == null ? null : new JwksV2Delegate(jwks));
+		}
+		catch (dev.dsf.bpe.api.client.oidc.OidcClientException e)
+		{
+			throw new OidcClientException(e.getMessage(), e.getCause());
+		}
 	}
 }
