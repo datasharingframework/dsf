@@ -278,9 +278,9 @@ public class DsfClientJersey implements DsfClient
 
 			if (outcome == null)
 				logger.warn("Request failed with status {} {}", response.getStatusInfo().getStatusCode(),
-						response.getStatusInfo().getReasonPhrase(), message);
+						response.getStatusInfo().getReasonPhrase());
 			else
-				logger.warn("Request failed with status {}, OperationOutcome: {}",
+				logger.warn("Request failed with status {} {}, OperationOutcome: {}",
 						response.getStatusInfo().getStatusCode(), response.getStatusInfo().getReasonPhrase(), message);
 
 			return new WebApplicationException(message, response.getStatus());
