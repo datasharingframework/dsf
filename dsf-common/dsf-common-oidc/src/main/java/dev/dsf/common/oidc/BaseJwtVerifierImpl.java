@@ -37,8 +37,6 @@ public class BaseJwtVerifierImpl implements BaseJwtVerifier
 	 *            not <code>null</code>
 	 * @param issuer
 	 *            not <code>null</code>
-	 * @param jwksSupplier
-	 *            not <code>null</code>
 	 * @param notBeforeIssuedAtExpiresAtLeeway
 	 *            not <code>null</code>
 	 */
