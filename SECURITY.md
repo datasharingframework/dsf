@@ -1,40 +1,65 @@
-# Security
+# Security Policy
 
-You can find explanations of architectural decisions and functions that involve the security of the Data Sharing Framework (DSF), services and tools offered by us at https://dsf.dev/security. An overview of the currently supported DSF versions can be found there.
+Explanations of the security architecture of the Data Sharing Framework (DSF) can be found at [dsf.dev/security](https://dsf.dev/security/).
 
-## Security Vulnerability Disclosure Policy
+## Supported Versions
 
-### Our Commitment to Security
+Security fixes are provided only for the latest minor release (e.g. 2.1.x). Older minor releases and previous major versions are not supported. We strongly recommend always running the latest DSF release and the latest versions of your process plugins.
 
-We as the DSF development team take security of our software, services and data very seriously. We understand that despite our best efforts, vulnerabilities can exist. To address this, we encourage responsible reporting of any security vulnerabilities discovered in our software and systems.
+| Version | Supported |
+|---|---|
+| 2.1.x | ✅ |
+| 2.0.x | ❌ please upgrade to 2.1.x |
+| 1.x and older | ❌ please upgrade to 2.1.x |
 
-### Responsible Disclosure
+## Reporting a Vulnerability
 
-We kindly ask security researchers and the general public to follow the principles of *Coordinated Vulnerability Disclosure (CVD)* or *Responsible Disclosure* when reporting vulnerabilities to us. This approach helps us to mitigate potential risks and protect our users' data effectively.
+**Please do not report security vulnerabilities through public GitHub issues, discussions, or pull requests.**
 
-### How to Report a Vulnerability
+Instead, send an e-mail to **[dsf-security@hs-heilbronn.de](mailto:dsf-security@hs-heilbronn.de)**. You can encrypt your message with S/MIME using this [certificate chain](SECURITY_CERTIFICATE.pem).
 
-If you believe you have found a security vulnerability in our system, please email us at **[dsf-security@hs-heilbronn.de](mailto:dsf-security@hs-heilbronn.de)**. You can send us encrypted S/MIME e-mails using this [certificate chain](SECURITY_CERTIFICATE.pem). We kindly request the following:
+Please include, if possible:
 
-* Provide a detailed description of the vulnerability, including if possible the potential impact and how it can be exploited.
-* Include steps to reproduce the vulnerability or proof-of-concept code, if possible.
-* Avoid accessing or modifying user data without permission, and do not exploit a security issue for any reason other than testing.
-* Maintain confidentiality and do not publicly disclose the vulnerability, until we have had the opportunity to investigate and address it.
+- a description of the vulnerability and its potential impact,
+- affected versions and components,
+- steps to reproduce or a proof of concept.
 
-Please do not file an issue on a security-related topic and use the e-mail address provided. You can verify the address both in the application repository and at https://dsf.dev/security.
+Please do not access or modify data that does not belong to you, and keep the vulnerability confidential until a fix has been released (*Coordinated Vulnerability Disclosure*).
 
-### Our Promise
+## Contributing a Security Fix
 
-* **Acknowledgement**: We usually will acknowledge receipt of your vulnerability report within 48 hours.
-* **Investigation**: Our security team will investigate the issue and work diligently to verify and reproduce the vulnerability.
-* **Communication**: We will keep you informed of our progress as we work to resolve the issue.
-* **Resolution**: We will strive to resolve security issues in a timely manner and release updates, patches, or remediations as needed.
-* **Recognition**: We value your effort in making our systems more secure and will recognize your contribution, if desired, once the vulnerability is resolved.
+If you would like to provide a fix for a vulnerability, **do not open a public pull request**, this would disclose the vulnerability before a release is available. Instead:
 
-### Legal Protection
+1. **Report first:** Send your report by e-mail as described above and mention that you would like to contribute a fix.
+2. **Private fork:** The maintainers create a draft [GitHub Security Advisory](https://github.com/datasharingframework/dsf/security/advisories) and a *temporary private fork* of the repository, and invite you as a collaborator.
+3. **Develop and review:** Push your fix to a branch in the private fork and open a pull request there. Review takes place privately. GitHub Actions do not run in temporary private forks, please run the full Maven build and tests locally.
+4. **Release:** The maintainers merge the fix into a `hotfix/<version>` branch, publish the release, and then publish the advisory. You will be credited in the advisory, if you wish.
 
-We promise not to initiate legal action against individuals who report vulnerabilities responsibly in accordance with this policy. This includes not suing for accidental access to data or reporting in good faith.
+## What You Can Expect
 
-### Questions?
+- **Acknowledgement** of your report, usually within **48 hours**.
+- **Assessment** and severity classification by the maintainers.
+- **Updates** on our progress until the issue is resolved.
+- **Fix and disclosure:** We aim to release a fix and publish an advisory within **90 days**. We coordinate the timing with you.
+- **Credit** in the advisory, if you wish.
 
-If you have any questions about this policy or security of the Data Sharing Framework, the services and tools we provide, please contact us at **[dsf-security@hs-heilbronn.de](mailto:dsf-security@hs-heilbronn.de)**. You can send us encrypted S/MIME e-mails using this [certificate chain](SECURITY_CERTIFICATE.pem).
+We will not take legal action against anyone who reports vulnerabilities in good faith and in accordance with this policy.
+
+## How We Communicate Security Fixes
+
+Security fixes are announced with the release notes, via the DSF communication channels (GitHub Discussions, MII Zulip), and where applicable as a [GitHub Security Advisory](https://github.com/datasharingframework/dsf/security/advisories).
+
+Each announcement states the severity and the recommended action:
+
+| Severity | Meaning | Recommended action |
+|---|---|---|
+| **Critical** | Likely exploitable, severe impact | Update immediately (within 24 hours) |
+| **High** | Exploitation plausible | Update within 72 hours |
+| **Medium** | Limited impact or special preconditions | Update in your next maintenance window |
+| **Low** | Hardening / defense in depth | Update with the next regular release |
+
+Technical details of a vulnerability are published only after operators have had time to update.
+
+## Questions
+
+For questions about this policy or the security of the DSF, contact [dsf-security@hs-heilbronn.de](mailto:dsf-security@hs-heilbronn.de).
