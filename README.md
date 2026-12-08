@@ -7,6 +7,17 @@ For [installation instructions](https://dsf.dev/operations/latest/install.html),
 ## Development
 Branching follows the git-flow model, for the latest development version see branch [develop](https://github.com/datasharingframework/dsf/tree/develop).
 
+## Security & Trust
+The DSF is designed for secure, auditable data sharing in clinical environments. Our build and release pipeline includes:
+
+* **Dependency monitoring** with Dependabot
+* **Static code analysis** with CodeQL and **container image scanning** with Trivy
+* **Signed releases:** Maven artifacts are signed with GPG, Docker images on GHCR are signed with Sigstore cosign
+* **Software Bill of Materials (SBOM)** in CycloneDX format, attached to every Docker image
+* **Structured code review** (see [CONTRIBUTING_CODE.md](CONTRIBUTING_CODE.md)) and GitHub Actions pinned to commit hashes
+
+To report a vulnerability, please follow our [Security Policy](SECURITY.md). Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## License
 All code from the Data Sharing Framework is published under the [Apache-2.0 License](LICENSE).
 
