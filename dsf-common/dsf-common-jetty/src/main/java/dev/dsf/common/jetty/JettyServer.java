@@ -272,7 +272,8 @@ public final class JettyServer
 
 		QueuedThreadPool threadPool = new QueuedThreadPool();
 		threadPool.setName("jetty-server");
-		threadPool.setVirtualThreadsExecutor(Executors.newVirtualThreadPerTaskExecutor());
+		threadPool.setVirtualThreadsExecutor(
+				Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("jetty-server-", 0).factory()));
 
 		ScheduledExecutorScheduler scheduler = new ScheduledExecutorScheduler("jetty-scheduler", false);
 
