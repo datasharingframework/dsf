@@ -21,7 +21,14 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
+import javax.net.ssl.SSLContext;
+
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
+import org.apache.hc.client5.http.ssl.HttpsSupport;
 import org.glassfish.jersey.SslConfigurator;
+import org.glassfish.jersey.apache5.connector.Apache5ClientProperties;
 import org.glassfish.jersey.apache5.connector.Apache5ConnectorProvider;
 import org.glassfish.jersey.client.ClientConfig;
 import org.glassfish.jersey.client.ClientProperties;
@@ -82,13 +89,22 @@ public class FhirConnectionTestClientJersey implements FhirConnectionTestClient
 					.keyStorePassword(fhirClientConfig.certificateAuthentication().keyStorePassword());
 		}
 
-		ClientBuilder builder = ClientBuilder.newBuilder().sslContext(sslConfigurator.createSSLContext())
+		SSLContext sslContext = sslConfigurator.createSSLContext();
+
+		ClientBuilder builder = ClientBuilder.newBuilder().sslContext(sslContext)
 				.readTimeout(fhirClientConfig.readTimeout().toMillis(), TimeUnit.MILLISECONDS)
 				.connectTimeout(fhirClientConfig.connectTimeout().toMillis(), TimeUnit.MILLISECONDS)
 				.register((ClientRequestFilter) r -> r.getHeaders().add(HttpHeaders.USER_AGENT, userAgentValue));
 
 		ClientConfig config = new ClientConfig();
 		config.connectorProvider(new Apache5ConnectorProvider());
+
+		DefaultClientTlsStrategy tlsStrategy = new DefaultClientTlsStrategy(sslContext, new String[] { "TLSv1.3" },
+				null, null, HttpsSupport.getDefaultHostnameVerifier());
+		PoolingHttpClientConnectionManager connectionManager = PoolingHttpClientConnectionManagerBuilder.create()
+				.setTlsSocketStrategy(tlsStrategy).build();
+		config.property(Apache5ClientProperties.CONNECTION_MANAGER, connectionManager);
+
 		if (proxyConfig.isEnabled(fhirClientConfig.baseUrl()))
 		{
 			config.property(ClientProperties.PROXY_URI, proxyConfig.getUrl());

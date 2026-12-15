@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 import javax.security.auth.Subject;
 
 import org.eclipse.jetty.ee11.webapp.WebAppContext;
+import org.eclipse.jetty.http.HttpException;
 import org.eclipse.jetty.security.IdentityService;
 import org.eclipse.jetty.security.LoginService;
 import org.eclipse.jetty.security.UserIdentity;
@@ -38,6 +39,7 @@ import org.springframework.web.context.support.WebApplicationContextUtils;
 import dev.dsf.common.auth.conf.DsfRole;
 import dev.dsf.common.auth.conf.Identity;
 import dev.dsf.common.auth.conf.IdentityProvider;
+import jakarta.ws.rs.WebApplicationException;
 
 public class DsfLoginService implements LoginService
 {
@@ -73,6 +75,31 @@ public class DsfLoginService implements LoginService
 		}
 	}
 
+	private static final class WebApplicationExceptionWrapper extends RuntimeException implements HttpException
+	{
+		private static final long serialVersionUID = 1L;
+
+		private final int code;
+
+		WebApplicationExceptionWrapper(WebApplicationException cause)
+		{
+			super(cause);
+			code = cause.getResponse().getStatus();
+		}
+
+		@Override
+		public int getCode()
+		{
+			return code;
+		}
+
+		@Override
+		public String getReason()
+		{
+			return null;
+		}
+	}
+
 	private final AtomicReference<IdentityProvider> identityProvider = new AtomicReference<>(null);
 
 	private final WebAppContext webAppContext;
@@ -100,12 +127,24 @@ public class DsfLoginService implements LoginService
 			return null;
 
 		Identity identity = null;
-		if (credentials instanceof X509Certificate[] c)
-			identity = identityProvider.getIdentity(c);
-		else if (credentials instanceof OpenIdCredentials o)
-			identity = identityProvider.getIdentity(new DsfOpenIdCredentialsImpl(o));
-		else if (credentials instanceof String s)
-			identity = identityProvider.getIdentity(new DsfOpenIdCredentialsImpl(s));
+
+		try
+		{
+			if (credentials instanceof X509Certificate[] c)
+				identity = identityProvider.getIdentity(c);
+			else if (credentials instanceof OpenIdCredentials o)
+				identity = identityProvider.getIdentity(new DsfOpenIdCredentialsImpl(o));
+			else if (credentials instanceof String s)
+				identity = identityProvider.getIdentity(new DsfOpenIdCredentialsImpl(s));
+		}
+		catch (WebApplicationException e)
+		{
+			throw new WebApplicationExceptionWrapper(e);
+		}
+		catch (Exception e)
+		{
+			throw e;
+		}
 
 		if (identity == null)
 			return null;

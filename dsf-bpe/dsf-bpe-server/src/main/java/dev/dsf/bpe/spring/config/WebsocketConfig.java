@@ -21,15 +21,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import dev.dsf.bpe.subscription.ConcurrentSubscriptionHandlerFactory;
-import dev.dsf.bpe.subscription.LocalFhirConnector;
-import dev.dsf.bpe.subscription.LocalFhirConnectorImpl;
+import dev.dsf.bpe.health.WebsocketHealthCheck;
+import dev.dsf.bpe.subscription.FhirSubscriptionConnector;
+import dev.dsf.bpe.subscription.FhirSubscriptionConnectorImpl;
 import dev.dsf.bpe.subscription.QuestionnaireResponseHandler;
 import dev.dsf.bpe.subscription.QuestionnaireResponseSubscriptionHandlerFactory;
 import dev.dsf.bpe.subscription.ResourceHandler;
 import dev.dsf.bpe.subscription.SubscriptionHandlerFactory;
 import dev.dsf.bpe.subscription.TaskHandler;
 import dev.dsf.bpe.subscription.TaskSubscriptionHandlerFactory;
+import dev.dsf.common.status.health.HealthCheck;
 
 @Configuration
 public class WebsocketConfig
@@ -52,6 +53,7 @@ public class WebsocketConfig
 	@Autowired
 	private PluginConfig pluginConfig;
 
+
 	@Bean
 	public ResourceHandler<Task> taskHandler()
 	{
@@ -64,17 +66,21 @@ public class WebsocketConfig
 	@Bean
 	public SubscriptionHandlerFactory<Task> taskSubscriptionHandlerFactory()
 	{
-		return new ConcurrentSubscriptionHandlerFactory<>(propertiesConfig.getProcessStartOrContinueThreads(),
-				new TaskSubscriptionHandlerFactory(taskHandler(), daoConfig.lastEventTimeDaoTask()));
+		return new TaskSubscriptionHandlerFactory(taskHandler(), daoConfig.lastEventTimeDaoTask());
 	}
 
 	@Bean
-	public LocalFhirConnector fhirConnectorTask()
+	public FhirSubscriptionConnector taskFhirConnector()
 	{
-		return new LocalFhirConnectorImpl<>(Task.class, dsfClientConfig.clientProvider(),
-				taskSubscriptionHandlerFactory(), fhirConfig.fhirContext(),
-				propertiesConfig.getTaskSubscriptionSearchParameter(), propertiesConfig.getWebsocketRetrySleepMillis(),
-				propertiesConfig.getWebsocketMaxRetries());
+		return new FhirSubscriptionConnectorImpl<>(fhirConfig.fhirContext(), Task.class,
+				dsfClientConfig.clientProvider(), taskSubscriptionHandlerFactory(),
+				propertiesConfig.getTaskSubscriptionSearchParameter());
+	}
+
+	@Bean
+	public HealthCheck taskWebsocketHealthCheck()
+	{
+		return new WebsocketHealthCheck("Task", taskFhirConnector());
 	}
 
 	@Bean
@@ -89,17 +95,21 @@ public class WebsocketConfig
 	@Bean
 	public SubscriptionHandlerFactory<QuestionnaireResponse> questionnaireResponseSubscriptionHandlerFactory()
 	{
-		return new ConcurrentSubscriptionHandlerFactory<>(propertiesConfig.getProcessStartOrContinueThreads(),
-				new QuestionnaireResponseSubscriptionHandlerFactory(questionnaireResponseHandler(),
-						daoConfig.lastEventTimeDaoQuestionnaireResponse()));
+		return new QuestionnaireResponseSubscriptionHandlerFactory(questionnaireResponseHandler(),
+				daoConfig.lastEventTimeDaoQuestionnaireResponse());
 	}
 
 	@Bean
-	public LocalFhirConnector fhirConnectorQuestionnaireResponse()
+	public FhirSubscriptionConnector questionnaireResponseFhirConnector()
 	{
-		return new LocalFhirConnectorImpl<>(QuestionnaireResponse.class, dsfClientConfig.clientProvider(),
-				questionnaireResponseSubscriptionHandlerFactory(), fhirConfig.fhirContext(),
-				propertiesConfig.getQuestionnaireResponseSubscriptionSearchParameter(),
-				propertiesConfig.getWebsocketRetrySleepMillis(), propertiesConfig.getWebsocketMaxRetries());
+		return new FhirSubscriptionConnectorImpl<>(fhirConfig.fhirContext(), QuestionnaireResponse.class,
+				dsfClientConfig.clientProvider(), questionnaireResponseSubscriptionHandlerFactory(),
+				propertiesConfig.getQuestionnaireResponseSubscriptionSearchParameter());
+	}
+
+	@Bean
+	public HealthCheck questionnaireResponseWebsocketHealthCheck()
+	{
+		return new WebsocketHealthCheck("QuestionnaireResponse", questionnaireResponseFhirConnector());
 	}
 }

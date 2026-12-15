@@ -23,7 +23,12 @@ import java.util.logging.Level;
 
 import javax.net.ssl.SSLContext;
 
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
+import org.apache.hc.client5.http.ssl.HttpsSupport;
 import org.glassfish.jersey.SslConfigurator;
+import org.glassfish.jersey.apache5.connector.Apache5ClientProperties;
 import org.glassfish.jersey.apache5.connector.Apache5ConnectorProvider;
 import org.glassfish.jersey.client.ClientConfig;
 import org.glassfish.jersey.client.ClientProperties;
@@ -76,9 +81,9 @@ public class BaseOidcClientJersey implements BaseOidcClient
 	 * @param userAgentValue
 	 *            may be <code>null</code>
 	 * @param connectTimeout
-	 *            not <code>null</code>
+	 *            not <code>null</code>, not negative, 0 represents infinity
 	 * @param readTimeout
-	 *            not <code>null</code>
+	 *            not <code>null</code>, not negative, 0 represents infinity
 	 * @param logRequestsAndResponses
 	 */
 	public BaseOidcClientJersey(String baseUrl, String discoveryPath, KeyStore trustStore, KeyStore keyStore,
@@ -105,6 +110,16 @@ public class BaseOidcClientJersey implements BaseOidcClient
 
 		ClientConfig config = new ClientConfig();
 		config.connectorProvider(new Apache5ConnectorProvider());
+
+		if (sslContext != null)
+		{
+			DefaultClientTlsStrategy tlsStrategy = new DefaultClientTlsStrategy(sslContext, new String[] { "TLSv1.3" },
+					null, null, HttpsSupport.getDefaultHostnameVerifier());
+			PoolingHttpClientConnectionManager connectionManager = PoolingHttpClientConnectionManagerBuilder.create()
+					.setTlsSocketStrategy(tlsStrategy).build();
+			config.property(Apache5ClientProperties.CONNECTION_MANAGER, connectionManager);
+		}
+
 		config.property(ClientProperties.PROXY_URI, proxySchemeHostPort);
 		config.property(ClientProperties.PROXY_USERNAME, proxyUserName);
 		config.property(ClientProperties.PROXY_PASSWORD, proxyPassword == null ? null : String.valueOf(proxyPassword));

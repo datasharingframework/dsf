@@ -26,6 +26,8 @@ import org.hl7.fhir.r4.model.IdType;
 import org.hl7.fhir.r4.model.OperationOutcome;
 import org.hl7.fhir.r4.model.OperationOutcome.IssueSeverity;
 import org.hl7.fhir.r4.model.OperationOutcome.IssueType;
+import org.postgresql.util.PSQLException;
+import org.postgresql.util.PSQLState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,7 +36,6 @@ import dev.dsf.fhir.dao.exception.ResourceNotFoundException;
 import dev.dsf.fhir.dao.exception.ResourceNotMarkedDeletedException;
 import dev.dsf.fhir.dao.exception.ResourceVersionNoMatchException;
 import dev.dsf.fhir.function.RunnableWithSqlAndResourceNotFoundException;
-import dev.dsf.fhir.function.RunnableWithSqlException;
 import dev.dsf.fhir.function.RunnableWithSqlResourceNotFoundAndResourceNotMarkedDeletedException;
 import dev.dsf.fhir.function.SupplierWithSqlAndResourceDeletedException;
 import dev.dsf.fhir.function.SupplierWithSqlAndResourceNotFoundAndResourceVersionNoMatchException;
@@ -56,18 +57,6 @@ public class ExceptionHandler
 		this.responseGenerator = responseGenerator;
 	}
 
-	public void handleSqlException(RunnableWithSqlException s)
-	{
-		try
-		{
-			s.run();
-		}
-		catch (SQLException e)
-		{
-			throw internalServerError(e);
-		}
-	}
-
 	public <T> T handleSqlException(SupplierWithSqlException<T> s)
 	{
 		try
@@ -76,37 +65,71 @@ public class ExceptionHandler
 		}
 		catch (SQLException e)
 		{
-			throw internalServerError(e);
+			if (isTransientSqlException(e))
+				throw serviceUnavailable(e);
+			else
+				throw internalServerError(e);
 		}
+	}
+
+	private boolean isTransientSqlException(SQLException e)
+	{
+		if (e instanceof PSQLException p)
+		{
+			if (PSQLState.isConnectionError(p.getSQLState()))
+				return true;
+
+			// starting up / recovering / shutting down
+			else if ("57P03".equals(p.getSQLState()))
+				return true;
+
+			// restarting after shutdown or crash
+			else if ("57P01".equals(p.getSQLState()) || "57P02".equals(p.getSQLState()))
+				return true;
+		}
+
+		return false;
 	}
 
 	public WebApplicationException internalServerError(SQLException e)
 	{
-		logger.debug("Error while accessing DB", e);
-		logger.error("Error while accessing DB: {} - {}", e.getClass().getName(), e.getMessage());
+		logger.debug("Error while accessing database", e);
+		logger.error("Error while accessing database: {} - {}", e.getClass().getName(), e.getMessage());
 
 		OperationOutcome outcome = responseGenerator.createOutcome(IssueSeverity.ERROR, IssueType.EXCEPTION,
-				"Error while accessing DB");
+				"Error while accessing database");
 		return new WebApplicationException(Response.status(Status.INTERNAL_SERVER_ERROR).entity(outcome).build());
+	}
+
+	public WebApplicationException serviceUnavailable(SQLException e)
+	{
+		logger.debug("Unable to access database", e);
+		logger.error("Unable to access database: {} - {}", e.getClass().getName(), e.getMessage());
+
+		OperationOutcome outcome = responseGenerator.createOutcome(IssueSeverity.ERROR, IssueType.TRANSIENT,
+				"Unable to access database");
+		return new WebApplicationException(Response.status(Status.SERVICE_UNAVAILABLE).entity(outcome).build());
 	}
 
 	public WebApplicationException internalServerError(ResourceDeletedException e)
 	{
-		logger.debug("Error while accessing DB, resource deleted", e);
-		logger.error("Error while accessing DB, resource deleted: {} - {}", e.getClass().getName(), e.getMessage());
+		logger.debug("Error while accessing database, resource deleted", e);
+		logger.error("Error while accessing database, resource deleted: {} - {}", e.getClass().getName(),
+				e.getMessage());
 
 		OperationOutcome outcome = responseGenerator.createOutcome(IssueSeverity.ERROR, IssueType.EXCEPTION,
-				"Error while accessing DB");
+				"Error while accessing database");
 		return new WebApplicationException(Response.status(Status.INTERNAL_SERVER_ERROR).entity(outcome).build());
 	}
 
 	public WebApplicationException internalServerError(ResourceNotFoundException e)
 	{
-		logger.debug("Error while accessing DB, resource not found", e);
-		logger.error("Error while accessing DB, resource not found: {} - {}", e.getClass().getName(), e.getMessage());
+		logger.debug("Error while accessing database, resource not found", e);
+		logger.error("Error while accessing database, resource not found: {} - {}", e.getClass().getName(),
+				e.getMessage());
 
 		OperationOutcome outcome = responseGenerator.createOutcome(IssueSeverity.ERROR, IssueType.EXCEPTION,
-				"Error while accessing DB");
+				"Error while accessing database");
 		return new WebApplicationException(Response.status(Status.INTERNAL_SERVER_ERROR).entity(outcome).build());
 	}
 
@@ -148,7 +171,10 @@ public class ExceptionHandler
 		}
 		catch (SQLException e)
 		{
-			throw internalServerError(e);
+			if (isTransientSqlException(e))
+				throw serviceUnavailable(e);
+			else
+				throw internalServerError(e);
 		}
 	}
 
@@ -194,7 +220,10 @@ public class ExceptionHandler
 		}
 		catch (SQLException e)
 		{
-			throw internalServerError(e);
+			if (isTransientSqlException(e))
+				throw serviceUnavailable(e);
+			else
+				throw internalServerError(e);
 		}
 	}
 
@@ -211,7 +240,10 @@ public class ExceptionHandler
 		}
 		catch (SQLException e)
 		{
-			throw internalServerError(e);
+			if (isTransientSqlException(e))
+				throw serviceUnavailable(e);
+			else
+				throw internalServerError(e);
 		}
 	}
 
@@ -222,10 +254,6 @@ public class ExceptionHandler
 		{
 			r.run();
 		}
-		catch (SQLException e)
-		{
-			throw internalServerError(e);
-		}
 		catch (ResourceNotFoundException e)
 		{
 			throw notFound(resourceTypeName, e);
@@ -233,6 +261,13 @@ public class ExceptionHandler
 		catch (ResourceNotMarkedDeletedException e)
 		{
 			throw notMarkedDeleted(resourceTypeName, e);
+		}
+		catch (SQLException e)
+		{
+			if (isTransientSqlException(e))
+				throw serviceUnavailable(e);
+			else
+				throw internalServerError(e);
 		}
 	}
 
@@ -278,8 +313,8 @@ public class ExceptionHandler
 		}
 		catch (SQLException e)
 		{
-			logger.debug("Error while accessing DB", e);
-			logger.warn("Error while accessing DB: {} - {}", e.getClass().getName(), e.getMessage());
+			logger.debug("Error while accessing database", e);
+			logger.warn("Error while accessing database: {} - {}", e.getClass().getName(), e.getMessage());
 
 			return onSqlException.get();
 		}
@@ -294,8 +329,8 @@ public class ExceptionHandler
 		}
 		catch (SQLException e)
 		{
-			logger.debug("Error while accessing DB", e);
-			logger.warn("Error while accessing DB: {} - {}", e.getClass().getName(), e.getMessage());
+			logger.debug("Error while accessing database", e);
+			logger.warn("Error while accessing database: {} - {}", e.getClass().getName(), e.getMessage());
 
 			return onSqlException.get();
 		}
@@ -305,19 +340,6 @@ public class ExceptionHandler
 			logger.warn("Resource with id {} marked as deleted", e.getId());
 
 			return onResourceDeletedException.get();
-		}
-	}
-
-	public void catchAndLogSqlException(RunnableWithSqlException s)
-	{
-		try
-		{
-			s.run();
-		}
-		catch (SQLException e)
-		{
-			logger.debug("Error while accessing DB", e);
-			logger.warn("Error while accessing DB: {} - {}", e.getClass().getName(), e.getMessage());
 		}
 	}
 
@@ -335,32 +357,8 @@ public class ExceptionHandler
 		}
 		catch (SQLException e)
 		{
-			logger.debug("Error while accessing DB", e);
-			logger.warn("Error while accessing DB: {} - {}", e.getClass().getName(), e.getMessage());
-		}
-	}
-
-	public <R> R catchAndLogSqlAndResourceNotFoundException(String resourceTypeName,
-			SupplierWithSqlAndResourceNotFoundException<R> s, Supplier<R> onResourceNotFoundException,
-			Supplier<R> onSqlException)
-	{
-		try
-		{
-			return s.get();
-		}
-		catch (ResourceNotFoundException e)
-		{
-			logger.debug("{} with id {} not found", resourceTypeName, e.getId(), e);
-			logger.warn("{} with id {} not found", resourceTypeName, e.getId());
-
-			return onResourceNotFoundException.get();
-		}
-		catch (SQLException e)
-		{
-			logger.debug("Error while accessing DB", e);
-			logger.warn("Error while accessing DB: {} - {}", e.getClass().getName(), e.getMessage());
-
-			return onSqlException.get();
+			logger.debug("Error while accessing database", e);
+			logger.warn("Error while accessing database: {} - {}", e.getClass().getName(), e.getMessage());
 		}
 	}
 }

@@ -21,7 +21,6 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
-import java.util.UUID;
 
 import org.hl7.fhir.instance.model.api.IIdType;
 import org.hl7.fhir.r4.model.Enumerations.SearchParamType;
@@ -33,8 +32,6 @@ import org.hl7.fhir.r4.model.QuestionnaireResponse;
 import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.Resource;
 
-import dev.dsf.fhir.dao.ResourceDao;
-import dev.dsf.fhir.dao.exception.ResourceDeletedException;
 import dev.dsf.fhir.dao.jdbc.PgObjectFactory;
 import dev.dsf.fhir.dao.jdbc.PgObjectFactory.IdentifierParameter;
 import dev.dsf.fhir.dao.provider.DaoProvider;
@@ -188,30 +185,14 @@ public class QuestionnaireResponseAuthor extends AbstractReferenceParameter<Ques
 			if (idType.hasResourceType())
 			{
 				if ("Practitioner".equals(idType.getResourceType()))
-					setResource(reference, idType, daoProvider.getPractitionerDao());
+					doResolveReferencesForMatching(daoProvider.getPractitionerDao(), reference, idType);
 				else if ("Organization".equals(idType.getResourceType()))
-					setResource(reference, idType, daoProvider.getOrganizationDao());
+					doResolveReferencesForMatching(daoProvider.getOrganizationDao(), reference, idType);
 				else if ("Patient".equals(idType.getResourceType()))
-					setResource(reference, idType, daoProvider.getPatientDao());
+					doResolveReferencesForMatching(daoProvider.getPatientDao(), reference, idType);
 				else if ("PractitionerRole".equals(idType.getResourceType()))
-					setResource(reference, idType, daoProvider.getPractitionerRoleDao());
+					doResolveReferencesForMatching(daoProvider.getPractitionerRoleDao(), reference, idType);
 			}
-		}
-	}
-
-	private void setResource(Reference reference, IIdType idType, ResourceDao<?> dao) throws SQLException
-	{
-		try
-		{
-			if (idType.hasVersionIdPart())
-				dao.readVersion(UUID.fromString(idType.getIdPart()), idType.getVersionIdPartAsLong())
-						.ifPresent(reference::setResource);
-			else
-				dao.read(UUID.fromString(idType.getIdPart())).ifPresent(reference::setResource);
-		}
-		catch (ResourceDeletedException e)
-		{
-			// ignore while matching, will result in a non match if this would have been the matching resource
 		}
 	}
 

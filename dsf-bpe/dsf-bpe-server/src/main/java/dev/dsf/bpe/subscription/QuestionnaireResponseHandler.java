@@ -30,38 +30,41 @@ import org.operaton.bpm.engine.repository.ProcessDefinition;
 import org.operaton.bpm.engine.variable.value.PrimitiveValue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.InitializingBean;
 
 import ca.uhn.fhir.context.FhirContext;
 import dev.dsf.bpe.api.Constants;
 import dev.dsf.bpe.api.plugin.ProcessPlugin;
 import dev.dsf.bpe.client.dsf.WebserviceClient;
 import dev.dsf.bpe.plugin.ProcessPluginManager;
+import jakarta.ws.rs.WebApplicationException;
 
 public class QuestionnaireResponseHandler extends AbstractResourceHandler
-		implements ResourceHandler<QuestionnaireResponse>, InitializingBean
+		implements ResourceHandler<QuestionnaireResponse>
 {
 	private static final Logger logger = LoggerFactory.getLogger(QuestionnaireResponseHandler.class);
 
 	private final TaskService userTaskService;
 	private final WebserviceClient webserviceClient;
 
+	/**
+	 * @param repositoryService
+	 *            not <code>null</code>
+	 * @param processPluginManager
+	 *            not <code>null</code>
+	 * @param fhirContext
+	 *            not <code>null</code>
+	 * @param userTaskService
+	 *            not <code>null</code>
+	 * @param webserviceClient
+	 *            not <code>null</code>
+	 */
 	public QuestionnaireResponseHandler(RepositoryService repositoryService, ProcessPluginManager processPluginManager,
 			FhirContext fhirContext, TaskService userTaskService, WebserviceClient webserviceClient)
 	{
 		super(repositoryService, processPluginManager, fhirContext);
 
-		this.userTaskService = userTaskService;
-		this.webserviceClient = webserviceClient;
-	}
-
-	@Override
-	public void afterPropertiesSet() throws Exception
-	{
-		super.afterPropertiesSet();
-
-		Objects.requireNonNull(userTaskService, "userTaskService");
-		Objects.requireNonNull(webserviceClient, "webserviceClient");
+		this.userTaskService = Objects.requireNonNull(userTaskService, "userTaskService");
+		this.webserviceClient = Objects.requireNonNull(webserviceClient, "webserviceClient");
 	}
 
 	@Override
@@ -108,10 +111,31 @@ public class QuestionnaireResponseHandler extends AbstractResourceHandler
 				}
 				catch (Exception e)
 				{
-					logger.debug("Unable to update QuestionnaireResponse (status amended) with id {}",
+					logger.debug(
+							"Unable to update QuestionnaireResponse with id {} to QuestionnaireResponse.status amended",
 							questionnaireResponse.getId(), e);
-					logger.warn("Unable to update QuestionnaireResponse (status amended) with id {}: {} - {}",
-							questionnaireResponse.getId(), e.getClass().getName(), e.getMessage());
+
+					if (e instanceof WebApplicationException w)
+					{
+						logger.warn(
+								"Unable to update QuestionnaireResponse with id {} to QuestionnaireResponse.status amended, response status {} {}",
+								questionnaireResponse.getIdElement().getIdPart(),
+								w.getResponse().getStatusInfo().getStatusCode(),
+								w.getResponse().getStatusInfo().getReasonPhrase());
+					}
+					else
+					{
+						logger.warn(
+								"Unable to update QuestionnaireResponse with id {} to QuestionnaireResponse.status amended: {} - {}",
+								questionnaireResponse.getIdElement().getIdPart(), e.getClass().getName(),
+								e.getMessage());
+					}
+
+					// QuestionnaireResponse handling has not started, we can throw to trigger a websocket reconnect
+					if (isTransient(e))
+						throw new ReconnectException(e);
+
+					// else do nothing
 				}
 
 				logger.info(
@@ -126,6 +150,10 @@ public class QuestionnaireResponseHandler extends AbstractResourceHandler
 						questionnaireResponseId, questionnaire, Constants.ITEM_LINK_ID_USER_TASK_ID, businessKey,
 						user + "|" + userType);
 			});
+		}
+		catch (ReconnectException e)
+		{
+			throw e;
 		}
 		catch (Exception e)
 		{

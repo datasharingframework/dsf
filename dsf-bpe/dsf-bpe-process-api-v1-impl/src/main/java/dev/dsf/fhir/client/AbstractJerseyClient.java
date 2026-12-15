@@ -23,7 +23,14 @@ import java.util.logging.Level;
 
 import javax.net.ssl.SSLContext;
 
+import org.apache.http.config.Registry;
+import org.apache.http.config.RegistryBuilder;
+import org.apache.http.conn.socket.ConnectionSocketFactory;
+import org.apache.http.conn.socket.PlainConnectionSocketFactory;
+import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
+import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
 import org.glassfish.jersey.SslConfigurator;
+import org.glassfish.jersey.apache.connector.ApacheClientProperties;
 import org.glassfish.jersey.apache.connector.ApacheConnectorProvider;
 import org.glassfish.jersey.client.ClientConfig;
 import org.glassfish.jersey.client.ClientProperties;
@@ -52,6 +59,20 @@ public class AbstractJerseyClient
 	private final Client client;
 	private final String baseUrl;
 
+	/**
+	 * @param baseUrl
+	 *            not <code>null</code>
+	 * @param trustStore
+	 *            may be <code>null</code>
+	 * @param keyStore
+	 *            may be <code>null</code>
+	 * @param keyStorePassword
+	 *            may be <code>null</code>
+	 * @param objectMapper
+	 *            may be <code>null</code>
+	 * @param componentsToRegister
+	 *            may be <code>null</code>
+	 */
 	public AbstractJerseyClient(String baseUrl, KeyStore trustStore, KeyStore keyStore, char[] keyStorePassword,
 			ObjectMapper objectMapper, Collection<?> componentsToRegister)
 	{
@@ -59,6 +80,33 @@ public class AbstractJerseyClient
 				Duration.ZERO, Duration.ZERO, false, null);
 	}
 
+	/**
+	 * @param baseUrl
+	 *            not <code>null</code>
+	 * @param trustStore
+	 *            may be <code>null</code>
+	 * @param keyStore
+	 *            may be <code>null</code>
+	 * @param keyStorePassword
+	 *            may be <code>null</code>
+	 * @param objectMapper
+	 *            may be <code>null</code>
+	 * @param componentsToRegister
+	 *            may be <code>null</code>
+	 * @param proxySchemeHostPort
+	 *            may be <code>null</code>
+	 * @param proxyUserName
+	 *            may be <code>null</code>
+	 * @param proxyPassword
+	 *            may be <code>null</code>
+	 * @param connectTimeout
+	 *            not <code>null</code>, not negative, 0 represents infinity
+	 * @param readTimeout
+	 *            not <code>null</code>, not negative, 0 represents infinity
+	 * @param logRequestsAndResponses
+	 * @param userAgentValue
+	 *            may be <code>null</code>
+	 */
 	public AbstractJerseyClient(String baseUrl, KeyStore trustStore, KeyStore keyStore, char[] keyStorePassword,
 			ObjectMapper objectMapper, Collection<?> componentsToRegister, String proxySchemeHostPort,
 			String proxyUserName, char[] proxyPassword, Duration connectTimeout, Duration readTimeout,
@@ -78,6 +126,20 @@ public class AbstractJerseyClient
 
 		ClientConfig config = new ClientConfig();
 		config.connectorProvider(new ApacheConnectorProvider());
+
+		if (sslContext != null)
+		{
+			SSLConnectionSocketFactory sslSocketFactory = new SSLConnectionSocketFactory(sslContext,
+					new String[] { "TLSv1.3" }, null, SSLConnectionSocketFactory.getDefaultHostnameVerifier());
+			Registry<ConnectionSocketFactory> socketFactoryRegistry = RegistryBuilder.<ConnectionSocketFactory> create()
+					.register("http", PlainConnectionSocketFactory.getSocketFactory())
+					.register("https", sslSocketFactory).build();
+			PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager(
+					socketFactoryRegistry);
+
+			config.property(ApacheClientProperties.CONNECTION_MANAGER, connectionManager);
+		}
+
 		config.property(ClientProperties.PROXY_URI, proxySchemeHostPort);
 		config.property(ClientProperties.PROXY_USERNAME, proxyUserName);
 		config.property(ClientProperties.PROXY_PASSWORD, proxyPassword == null ? null : String.valueOf(proxyPassword));

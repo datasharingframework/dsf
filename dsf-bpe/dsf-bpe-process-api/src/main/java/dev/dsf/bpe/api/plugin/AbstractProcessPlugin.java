@@ -43,11 +43,14 @@ import org.operaton.bpm.model.bpmn.BpmnModelInstance;
 import org.operaton.bpm.model.bpmn.instance.EndEvent;
 import org.operaton.bpm.model.bpmn.instance.ExtensionElements;
 import org.operaton.bpm.model.bpmn.instance.FlowNode;
+import org.operaton.bpm.model.bpmn.instance.IntermediateCatchEvent;
 import org.operaton.bpm.model.bpmn.instance.IntermediateThrowEvent;
 import org.operaton.bpm.model.bpmn.instance.MessageEventDefinition;
 import org.operaton.bpm.model.bpmn.instance.Process;
+import org.operaton.bpm.model.bpmn.instance.ReceiveTask;
 import org.operaton.bpm.model.bpmn.instance.SendTask;
 import org.operaton.bpm.model.bpmn.instance.ServiceTask;
+import org.operaton.bpm.model.bpmn.instance.StartEvent;
 import org.operaton.bpm.model.bpmn.instance.SubProcess;
 import org.operaton.bpm.model.bpmn.instance.UserTask;
 import org.operaton.bpm.model.bpmn.instance.operaton.OperatonExecutionListener;
@@ -664,6 +667,18 @@ public abstract class AbstractProcessPlugin<UTL> implements ProcessPlugin
 
 				BpmnModelInstance model = Bpmn
 						.readModelFromStream(new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
+
+				// async config to execute starts and continuations on the engine job executor
+				model.getModelElementsByType(StartEvent.class).stream()
+						.filter(e -> e.getParentElement() instanceof Process)
+						.filter(e -> e.getEventDefinitions().stream()
+								.anyMatch(MessageEventDefinition.class::isInstance))
+						.forEach(e -> e.setOperatonAsyncBefore(true));
+				model.getModelElementsByType(IntermediateCatchEvent.class).stream().filter(
+						e -> e.getEventDefinitions().stream().anyMatch(MessageEventDefinition.class::isInstance))
+						.forEach(e -> e.setOperatonAsyncAfter(true));
+				model.getModelElementsByType(ReceiveTask.class).forEach(t -> t.setOperatonAsyncAfter(true));
+				model.getModelElementsByType(UserTask.class).forEach(t -> t.setOperatonAsyncAfter(true));
 
 				// store API version as ExtensionElements property
 				Collection<Process> processes = model.getModelElementsByType(Process.class);

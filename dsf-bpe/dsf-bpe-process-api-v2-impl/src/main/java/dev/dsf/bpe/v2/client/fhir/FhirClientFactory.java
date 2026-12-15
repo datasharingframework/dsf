@@ -136,10 +136,13 @@ public class FhirClientFactory extends RestfulClientFactory
 
 	private HttpClient createHttpClient()
 	{
-		Registry<ConnectionSocketFactory> socketFactoryRegistry = RegistryBuilder.<ConnectionSocketFactory> create()
-				.register("http", PlainConnectionSocketFactory.getSocketFactory())
-				.register("https", new SSLConnectionSocketFactory(createSslContext())).build();
+		SSLContext sslContext = createSslContext();
 
+		SSLConnectionSocketFactory sslSocketFactory = new SSLConnectionSocketFactory(sslContext,
+				new String[] { "TLSv1.3" }, null, SSLConnectionSocketFactory.getDefaultHostnameVerifier());
+		Registry<ConnectionSocketFactory> socketFactoryRegistry = RegistryBuilder.<ConnectionSocketFactory> create()
+				.register("http", PlainConnectionSocketFactory.getSocketFactory()).register("https", sslSocketFactory)
+				.build();
 		PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager(
 				socketFactoryRegistry, null, null, null, 5000, TimeUnit.MILLISECONDS);
 
@@ -156,8 +159,8 @@ public class FhirClientFactory extends RestfulClientFactory
 		RequestConfig defaultRequestConfig = requestConfigBuilder.build();
 
 		HttpClientBuilder builder = HttpClients.custom().setConnectionManager(connectionManager)
-				.setSSLContext(createSslContext()).setDefaultRequestConfig(defaultRequestConfig)
-				.disableCookieManagement().setUserAgent(userAgent);
+				.setSSLContext(sslContext).setDefaultRequestConfig(defaultRequestConfig).disableCookieManagement()
+				.setUserAgent(userAgent);
 
 		if (proxyHost != null && config.getProxy().getUsername() != null && !config.getProxy().getUsername().isBlank()
 				&& config.getProxy().getPassword() != null)
