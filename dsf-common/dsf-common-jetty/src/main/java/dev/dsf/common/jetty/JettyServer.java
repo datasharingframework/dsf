@@ -234,6 +234,8 @@ public final class JettyServer
 		else
 			sslContextFactory.setWantClientAuth(true);
 
+		sslContextFactory.setIncludeProtocols("TLSv1.3");
+
 		return new SslConnectionFactory(sslContextFactory, HttpVersion.HTTP_1_1.asString());
 	}
 

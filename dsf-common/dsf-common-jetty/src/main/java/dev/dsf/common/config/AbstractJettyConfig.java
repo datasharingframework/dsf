@@ -561,6 +561,7 @@ public abstract class AbstractJettyConfig extends AbstractCertificateAndProxyCon
 		KeyStore oidcProviderClientKeyStore = oidcProviderClientKeyStore(oidcClientKeyStorePassword);
 
 		SslContextFactory.Client sslContextFactory = new SslContextFactory.Client(false);
+		sslContextFactory.setIncludeProtocols("TLSv1.3");
 		if (oidcProviderClientTrustStore != null)
 		{
 			sslContextFactory.setTrustStore(oidcProviderClientTrustStore);

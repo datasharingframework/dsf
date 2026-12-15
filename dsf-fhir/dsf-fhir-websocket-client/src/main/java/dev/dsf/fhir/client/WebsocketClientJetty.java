@@ -254,6 +254,7 @@ public final class WebsocketClientJetty implements WebsocketClient
 
 		SslContextFactory.Client sslFactory = manage(new SslContextFactory.Client());
 		sslFactory.setSslContext(sslContext);
+		sslFactory.setIncludeProtocols("TLSv1.3");
 
 		VirtualThreadPool threadPool = manage(new VirtualThreadPool());
 		threadPool.setMaxConcurrentTasks(200);
