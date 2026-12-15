@@ -13,12 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package dev.dsf.fhir.function;
+package dev.dsf.common.status.health;
 
-import java.sql.SQLException;
-
-@FunctionalInterface
-public interface RunnableWithSqlException
+public interface HealthCheck
 {
-	void run() throws SQLException;
+	HealthStatus check();
 }

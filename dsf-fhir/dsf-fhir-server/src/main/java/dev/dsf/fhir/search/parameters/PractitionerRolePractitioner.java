@@ -20,7 +20,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
-import java.util.UUID;
 
 import org.hl7.fhir.instance.model.api.IIdType;
 import org.hl7.fhir.r4.model.Enumerations.SearchParamType;
@@ -30,7 +29,6 @@ import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.Resource;
 
 import dev.dsf.fhir.dao.PractitionerDao;
-import dev.dsf.fhir.dao.exception.ResourceDeletedException;
 import dev.dsf.fhir.dao.jdbc.PgObjectFactory;
 import dev.dsf.fhir.dao.jdbc.PgObjectFactory.IdentifierParameter;
 import dev.dsf.fhir.dao.provider.DaoProvider;
@@ -128,18 +126,7 @@ public class PractitionerRolePractitioner extends AbstractReferenceParameter<Pra
 		Reference reference = resource.getPractitioner();
 		IIdType idType = reference.getReferenceElement();
 
-		try
-		{
-			if (idType.hasVersionIdPart())
-				dao.readVersion(UUID.fromString(idType.getIdPart()), idType.getVersionIdPartAsLong())
-						.ifPresent(reference::setResource);
-			else
-				dao.read(UUID.fromString(idType.getIdPart())).ifPresent(reference::setResource);
-		}
-		catch (ResourceDeletedException e)
-		{
-			// ignore while matching, will result in a non match if this would have been the matching resource
-		}
+		doResolveReferencesForMatching(dao, reference, idType);
 	}
 
 	@Override
